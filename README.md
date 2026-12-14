@@ -54,6 +54,8 @@ Standalone role: app-egui + app-core only, no server at all.
   TCP protocol. On Windows the UI renders with **Glow (OpenGL) only** —
   `wgpu` is compiled out to avoid Vulkan/DX12 failures on VMs, RDP
   sessions, and old drivers.
+- **Windows builds statically link the MSVC CRT** (`.cargo/config.toml`), so
+  the exe needs no Visual C++ Redistributable — CI audits this with `dumpbin`.
 - **Windows startup failures** go to `%LOCALAPPDATA%\notes-starter\app.log`
   (plus `panic.log`) and a native error dialog — never a silent
   flash-and-close. `notes-starter --check` runs support diagnostics
