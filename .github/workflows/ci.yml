@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: fmt/clippy/test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux GUI dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libgl1-mesa-dev libudev-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      # Windows-only: prove the exe has no non-system DLLs, starts far
+      # enough to serve /health, and does not flash-and-close.
+      - name: Build app binary (Windows smoke test)
+        if: runner.os == 'Windows'
+        run: cargo build -p app-egui
+
+      - name: Audit DLL dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dumpbin) { Write-Warning "dumpbin not found, skipping DLL audit"; exit 0 }
+          $deps = & $dumpbin.FullName /dependents target\debug\notes-starter.exe
+          $deps
+          if ($deps -match "VCRUNTIME|MSVCP|VULKAN|libssl|OPENSSL|LIBCRYPTO") {
+            throw "Forbidden non-system DLL dependency found"
+          }
+
+      - name: Launch smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "notes-smoke"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $proc = Start-Process .\target\debug\notes-starter.exe `
+            -ArgumentList '--mode','host','--data-dir',$dir,'--port','18788' `
+            -PassThru -WindowStyle Hidden
+          try {
+            $healthy = $false
+            foreach ($i in 1..20) {
+              if ($proc.HasExited) { break }
+              try {
+                $health = Invoke-RestMethod -Uri http://127.0.0.1:18788/api/v1/health -TimeoutSec 2
+                if ($health.app_id -eq "com.example.notes") { $healthy = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $healthy) {
+              $log = Join-Path $dir "app.log"
+              if (Test-Path $log) { Get-Content $log }
+              throw "notes-starter did not become healthy (exited=$($proc.HasExited))"
+            }
+            Write-Host "smoke test healthy: $($health | ConvertTo-Json -Compress)"
+          } finally {
+            if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+          }
