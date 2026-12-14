@@ -86,7 +86,8 @@ cargo run -- --check # support diagnostics, no window needed
 ```
 
 Developer overrides (never needed by end users): `--mode host|client|standalone`,
-`--data-dir PATH`, `--port N`, `--name LABEL`, `--host URL`. To test
+`--data-dir PATH`, `--port N`, `--name LABEL`, `--host URL`, and
+`--serve-only` (host server without a window, for terminal debugging/CI). To test
 host + client on one machine:
 
 ```sh

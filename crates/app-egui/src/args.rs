@@ -17,6 +17,8 @@ pub struct Args {
     pub host_url: Option<String>,
     pub name: Option<String>,
     pub check: bool,
+    /// Developer/support mode: run the host server without a window.
+    pub serve_only: bool,
 }
 
 /// Hand-rolled on purpose: a handful of flags do not justify a CLI framework.
@@ -42,8 +44,9 @@ pub fn parse() -> Result<Args> {
             "--host" => args.host_url = Some(value("--host")?),
             "--name" => args.name = Some(value("--name")?),
             "--check" => args.check = true,
+            "--serve-only" => args.serve_only = true,
             "-h" | "--help" => {
-                println!("Usage: notes-starter [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check]");
+                println!("Usage: notes-starter [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check] [--serve-only]");
                 println!("End users need no flags: the first-run picker sets everything up.");
                 std::process::exit(0);
             }
