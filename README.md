@@ -51,9 +51,13 @@ Standalone role: app-egui + app-core only, no server at all.
 - **Stack:** Rust, `tokio` + `axum` + `reqwest` (rustls), `rusqlite`
   (bundled SQLite), `serde`, `uuid`, `tracing`, and `egui`/`eframe`
   for one small native binary on Windows/Linux. No broker, no custom
-  TCP protocol. On Windows the UI renders with **Glow (OpenGL) only** —
-  `wgpu` is compiled out to avoid Vulkan/DX12 failures on VMs, RDP
-  sessions, and old drivers.
+  TCP protocol. On Windows both renderers are compiled in and a small
+  supervisor picks automatically: Glow first, and if the display driver
+  can't do OpenGL (basic display driver, VMs, RDP) it relaunches with
+  wgpu (DX12/WARP software fallback built into Windows). The working
+  renderer is remembered. The exe is a GUI-subsystem binary — no cmd
+  window on double-click; launched from a terminal it re-attaches to
+  that console so diagnostics still print.
 - **Windows builds statically link the MSVC CRT** (`.cargo/config.toml`), so
   the exe needs no Visual C++ Redistributable — CI audits this with `dumpbin`.
 - **Windows startup failures** go to `%LOCALAPPDATA%\notes-starter\app.log`
@@ -86,8 +90,9 @@ cargo run -- --check # support diagnostics, no window needed
 ```
 
 Developer overrides (never needed by end users): `--mode host|client|standalone`,
-`--data-dir PATH`, `--port N`, `--name LABEL`, `--host URL`, and
-`--serve-only` (host server without a window, for terminal debugging/CI). To test
+`--data-dir PATH`, `--port N`, `--name LABEL`, `--host URL`,
+`--serve-only` (host server without a window, for terminal debugging/CI),
+and `--renderer glow|wgpu` (Windows support override). To test
 host + client on one machine:
 
 ```sh
