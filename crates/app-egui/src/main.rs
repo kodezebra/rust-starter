@@ -11,7 +11,7 @@ mod startup;
 mod theme;
 
 use lan_net::discovery;
-use settings::{initial_role, Settings};
+use settings::{initial_role, Role, Settings};
 use std::path::PathBuf;
 
 fn main() {
@@ -66,6 +66,14 @@ fn run() -> anyhow::Result<i32> {
             .or_else(|| settings.last_base_url.clone());
         let ok = diagnostics::run_check(&rt, &config, &data_dir, role, client_base);
         return Ok(if ok { 0 } else { 1 });
+    }
+
+    if args.serve_only {
+        if role != Some(Role::Host) {
+            anyhow::bail!("--serve-only needs the host role (--mode host or a saved host role)");
+        }
+        diagnostics::serve_only(&rt, &config, &data_dir, &label)?;
+        return Ok(0);
     }
 
     let initial_url = args

@@ -67,17 +67,14 @@ jobs:
         shell: pwsh
         run: |
           # Runners only have a basic display driver (OpenGL 1.1), which
-          # Glow rejects. Mesa's llvmpipe gives the runner software
-          # OpenGL 3.x so the real GUI path can start. Best effort only:
-          # the health probe below is the actual assertion.
-          try {
-            winget install -e --id Mesa3D.Mesa3D --accept-package-agreements --accept-source-agreements --silent
-            Write-Host "winget Mesa3D exit=$LASTEXITCODE"
-          } catch { Write-Warning "Mesa install skipped: $_" }
+          # Glow rejects, so the GUI cannot start here. --serve-only runs
+          # the same host startup (DB, mDNS, HTTP) without a window; the
+          # health probe below is the assertion. Renderer behaviour on
+          # real Windows hardware is verified manually on a clean VM.
           $dir = Join-Path $env:RUNNER_TEMP "notes-smoke"
           New-Item -ItemType Directory -Force $dir | Out-Null
           $proc = Start-Process .\target\debug\notes-starter.exe `
-            -ArgumentList '--mode','host','--data-dir',$dir,'--port','18788' `
+            -ArgumentList '--mode','host','--serve-only','--data-dir',$dir,'--port','18788' `
             -PassThru -WindowStyle Hidden
           $health = $null
           try {

@@ -1,4 +1,5 @@
 use crate::settings::Role;
+use app_core::api::build_router;
 use app_core::ProductConfig;
 use lan_net::LanClient;
 use std::path::Path;
@@ -75,4 +76,36 @@ pub fn run_check(
         },
     }
     all_pass
+}
+
+/// Developer/support mode (`--serve-only --mode host`): run the host
+/// HTTP server and mDNS advertisement without opening a window.
+/// Used by CI smoke tests on GPU-less runners and for terminal
+/// debugging; end users never need it. Blocks until killed.
+pub fn serve_only(
+    rt: &Runtime,
+    config: &ProductConfig,
+    data_dir: &Path,
+    host_name: &str,
+) -> anyhow::Result<()> {
+    let (state, _router) = app_core::host::build_host(config.clone(), data_dir, host_name)?;
+    let addr = config.bind_addr();
+    let listener = rt
+        .block_on(tokio::net::TcpListener::bind(addr))
+        .map_err(|e| anyhow::anyhow!("Could not bind {addr}: {e}. Is the app already running?"))?;
+    let advertiser =
+        match lan_net::discovery::advertise(&config.lan, &state.host_id, &state.host_name) {
+            Ok(advertiser) => Some(advertiser),
+            Err(e) => {
+                tracing::warn!("mDNS unavailable, manual address still works: {e}");
+                None
+            }
+        };
+    println!("notes-starter serve-only listening on {addr} (Ctrl+C to stop)");
+    tracing::info!("serve-only listening on {addr}");
+    let result = rt.block_on(lan_net::server::serve_on(listener, build_router(state)));
+    if let Some(advertiser) = &advertiser {
+        advertiser.shutdown();
+    }
+    result.map_err(|e| anyhow::anyhow!("host server stopped: {e}"))
 }
