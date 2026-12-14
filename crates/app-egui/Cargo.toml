@@ -1,0 +1,29 @@
+[package]
+name = "app-egui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "egui desktop binary: host and client in one executable"
+
+[[bin]]
+name = "notes-starter"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+app-core = { path = "../app-core" }
+chrono.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+egui.workspace = true
+lan-net = { path = "../lan-net", features = ["egui-ui", "keyring"] }
+rusqlite.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
