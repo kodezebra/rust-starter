@@ -5,30 +5,21 @@ use std::path::PathBuf;
 pub enum Mode {
     Host,
     Client,
+    Standalone,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Args {
-    pub mode: Mode,
+    /// Developer override only; end users pick in the first-run UI.
+    pub mode: Option<Mode>,
     pub data_dir: Option<PathBuf>,
     pub port: Option<u16>,
     pub host_url: Option<String>,
     pub name: Option<String>,
+    pub check: bool,
 }
 
-impl Default for Args {
-    fn default() -> Self {
-        Self {
-            mode: Mode::Host,
-            data_dir: None,
-            port: None,
-            host_url: None,
-            name: None,
-        }
-    }
-}
-
-/// Hand-rolled on purpose: four flags do not justify a CLI framework.
+/// Hand-rolled on purpose: a handful of flags do not justify a CLI framework.
 pub fn parse() -> Result<Args> {
     let mut args = Args::default();
     let mut iter = std::env::args().skip(1);
@@ -39,18 +30,21 @@ pub fn parse() -> Result<Args> {
         };
         match flag.as_str() {
             "--mode" => {
-                args.mode = match value("--mode")?.as_str() {
+                args.mode = Some(match value("--mode")?.as_str() {
                     "host" => Mode::Host,
                     "client" => Mode::Client,
-                    other => bail!("--mode must be host or client, got {other}"),
-                }
+                    "standalone" => Mode::Standalone,
+                    other => bail!("--mode must be host, client or standalone, got {other}"),
+                })
             }
             "--port" => args.port = Some(value("--port")?.parse()?),
             "--data-dir" => args.data_dir = Some(PathBuf::from(value("--data-dir")?)),
             "--host" => args.host_url = Some(value("--host")?),
             "--name" => args.name = Some(value("--name")?),
+            "--check" => args.check = true,
             "-h" | "--help" => {
-                println!("Usage: notes-starter [--mode host|client] [--port N] [--data-dir PATH] [--host URL] [--name LABEL]");
+                println!("Usage: notes-starter [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check]");
+                println!("End users need no flags: the first-run picker sets everything up.");
                 std::process::exit(0);
             }
             other => bail!("unknown argument: {other}"),

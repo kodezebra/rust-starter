@@ -15,15 +15,25 @@ anyhow.workspace = true
 app-core = { path = "../app-core" }
 chrono.workspace = true
 dirs.workspace = true
-eframe.workspace = true
 egui.workspace = true
 lan-net = { path = "../lan-net", features = ["egui-ui", "keyring"] }
 rusqlite.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+
+# Windows: Glow (OpenGL) renderer only. Compiling wgpu out removes Vulkan/DX12
+# adapter failures on VMs, RDP sessions and old Intel drivers (flash-and-close).
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.32", default-features = false, features = ["glow"] }
+rfd = "0.15"
+
+[target.'cfg(not(windows))'.dependencies]
+eframe = { version = "0.32", features = ["wayland", "x11"] }
 
 [lints]
 workspace = true

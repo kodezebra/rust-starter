@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Notes Starter
+Comment=Local notes for one computer or a small LAN
+Exec=notes-starter
+Icon=applications-development
+Categories=Office;Utility;
+Terminal=false

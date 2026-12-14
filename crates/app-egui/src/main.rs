@@ -2,90 +2,87 @@ mod adapter;
 mod app;
 mod args;
 mod components;
+mod diagnostics;
+mod error_dialog;
+mod logging;
 mod screens;
+mod settings;
+mod startup;
 mod theme;
 
-use adapter::NotesAdapter;
-use app::NotesApp;
-use args::Mode;
 use lan_net::discovery;
+use settings::{initial_role, Settings};
+use std::path::PathBuf;
 
-fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
+fn main() {
+    let code = match run() {
+        Ok(code) => code,
+        Err(error) => {
+            error_dialog::report(&error, &data_dir_hint());
+            1
+        }
+    };
+    std::process::exit(code);
+}
 
+fn run() -> anyhow::Result<i32> {
     let args = args::parse()?;
     let data_dir = args
         .data_dir
         .clone()
         .unwrap_or_else(app_core::config::default_data_dir);
-    std::fs::create_dir_all(&data_dir)?;
+    let _logging_guard = logging::init(&data_dir);
 
     let mut config = app_core::ProductConfig::notes_example();
     if let Some(port) = args.port {
         config.lan.port = port;
     }
-    let label = args.name.clone().unwrap_or_else(discovery::local_host_name);
+
+    let settings = Settings::load(&data_dir);
+    let role = initial_role(args.mode, &settings);
+    let label = args
+        .name
+        .clone()
+        .or_else(|| {
+            if settings.host_name.trim().is_empty() {
+                None
+            } else {
+                Some(settings.host_name.clone())
+            }
+        })
+        .unwrap_or_else(discovery::local_host_name);
+    // CLI-forced roles (tests, second instance) never overwrite the
+    // saved picker choice.
+    let persist_settings = args.mode.is_none();
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
 
-    let is_host = args.mode == Mode::Host;
-    let (adapter, pairing, host_db, advertiser) = if is_host {
-        let (state, router) = app_core::host::build_host(config.clone(), &data_dir, label.clone())
-            .map_err(|e| anyhow::anyhow!("{e}"))?;
-        let service = state.service.clone();
-        let pairing = state.pairing.clone();
-        let db = state.db.clone();
-        let addr = config.bind_addr();
-        let advertiser = if config.lan.port != 0 {
-            match discovery::advertise(&config.lan, &state.host_id, &label) {
-                Ok(advertiser) => Some(advertiser),
-                Err(e) => {
-                    tracing::warn!("mDNS unavailable, manual address still works: {e}");
-                    None
-                }
-            }
-        } else {
-            None
-        };
-        rt.spawn(async move {
-            if let Err(e) = lan_net::server::serve(router, addr).await {
-                tracing::error!("host server stopped: {e}");
-            }
-        });
-        (
-            Some(NotesAdapter::Local(service)),
-            Some(pairing),
-            Some(db),
-            advertiser,
-        )
-    } else {
-        (None, None, None, None)
-    };
-    let initial_url = if is_host {
-        String::new()
-    } else {
-        args.host_url.clone().unwrap_or_default()
-    };
-    let app = NotesApp::new(
+    if args.check {
+        let client_base = args
+            .host_url
+            .clone()
+            .or_else(|| settings.last_base_url.clone());
+        let ok = diagnostics::run_check(&rt, &config, &data_dir, role, client_base);
+        return Ok(if ok { 0 } else { 1 });
+    }
+
+    let initial_url = args
+        .host_url
+        .clone()
+        .or_else(|| settings.last_base_url.clone())
+        .unwrap_or_default();
+    let app = app::NotesApp::new(
         rt,
         config.clone(),
         data_dir,
-        is_host,
-        label.clone(),
-        label,
-        adapter,
-        pairing,
-        host_db,
-        advertiser,
+        settings,
+        persist_settings,
+        role,
         initial_url,
-    );
+        label,
+    )?;
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -101,5 +98,18 @@ fn main() -> anyhow::Result<()> {
             Ok(Box::new(app) as Box<dyn eframe::App>)
         }),
     )
-    .map_err(|e| anyhow::anyhow!("{e}"))
+    .map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok(0)
+}
+
+fn data_dir_hint() -> PathBuf {
+    let mut iter = std::env::args();
+    while let Some(arg) = iter.next() {
+        if arg == "--data-dir" {
+            if let Some(value) = iter.next() {
+                return PathBuf::from(value);
+            }
+        }
+    }
+    app_core::config::default_data_dir()
 }

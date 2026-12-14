@@ -1,6 +1,7 @@
 use crate::adapter::NotesAdapter;
-use crate::app::{NotesApp, Screen};
+use crate::app::{NotesApp, Phase, Screen};
 use crate::components::{empty_hint, label_row};
+use crate::settings::Role;
 use lan_net::discovery::{self, DiscoveredHost};
 use lan_net::protocol::PROTOCOL_VERSION;
 use lan_net::{ConnectionState, LanClient, NetError};
@@ -12,10 +13,16 @@ impl NotesApp {
         self.poll_discovery();
         lan_net::egui_ui::show_status(ui, &self.connection.clone());
         ui.add_space(10.0);
-        if self.is_host {
+        self.show_role_section(ui);
+        ui.add_space(12.0);
+        if self.is_standalone {
+            ui.heading("Standalone");
+            ui.label("All data stays on this computer. Nothing is shared over the network — no firewall prompt, no discovery.");
+            ui.label("Use “Share with other computers” above if that changes.");
+        } else if self.is_host {
             self.show_host_section(ui);
         } else {
-            self.show_client_section(ui);
+            self.show_client_section(ui, true);
         }
     }
 
@@ -69,12 +76,14 @@ impl NotesApp {
         }
     }
 
-    fn show_client_section(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn show_client_section(&mut self, ui: &mut egui::Ui, include_name: bool) {
         ui.heading("Find the host computer");
         ui.label("Discovery needs both computers on the same private LAN. Manual address works when mDNS is unavailable.");
         ui.add_space(8.0);
-        label_row(ui, "This computer's name", &mut self.device_name);
-        ui.add_space(8.0);
+        if include_name {
+            label_row(ui, "This computer's name", &mut self.device_name);
+            ui.add_space(8.0);
+        }
         if ui.button("Look for computers…").clicked() && !self.searching {
             self.start_discovery();
         }
@@ -138,7 +147,7 @@ impl NotesApp {
         self.status = "Looking for other computers…".into();
     }
 
-    fn poll_discovery(&mut self) {
+    pub(crate) fn poll_discovery(&mut self) {
         let Some(rx) = &self.search_rx else {
             return;
         };
@@ -196,7 +205,8 @@ impl NotesApp {
                 .with_token(token);
             match self.rt.block_on(candidate.health()) {
                 Ok(_) => {
-                    self.finish_connect(candidate, &info.host_name, &info.host_id);
+                    let own_device_id = self.device_id.clone();
+                    self.finish_connect(candidate, &info.host_name, &info.host_id, &own_device_id);
                     return;
                 }
                 Err(NetError::Unauthorized) => {
@@ -236,10 +246,11 @@ impl NotesApp {
                 if let Err(e) = self.token_store.save(&info.host_id, &pair.token) {
                     self.status = format!("Paired, but could not save the token on this PC: {e}");
                 }
+                let paired_device_id = pair.device_id.clone();
                 let client = LanClient::new(base_url)
                     .expect("valid base url")
                     .with_token(pair.token);
-                self.finish_connect(client, &info.host_name, &info.host_id);
+                self.finish_connect(client, &info.host_name, &info.host_id, &paired_device_id);
             }
             Err(e) => {
                 self.status = format!("Pairing failed: {e}");
@@ -247,13 +258,27 @@ impl NotesApp {
         }
     }
 
-    fn finish_connect(&mut self, client: LanClient, host_name: &str, device_id: &str) {
+    pub(crate) fn finish_connect(
+        &mut self,
+        client: LanClient,
+        host_name: &str,
+        host_id: &str,
+        device_id: &str,
+    ) {
         self.adapter = Some(NotesAdapter::Remote(client));
         self.connection = ConnectionState::Connected {
             base_url: self.selected_base_url.clone(),
             host_name: host_name.to_string(),
             device_id: device_id.to_string(),
         };
+        self.settings.role = Some(Role::Client);
+        self.settings.last_host_id = Some(host_id.to_string());
+        if !self.selected_base_url.is_empty() {
+            self.settings.last_base_url = Some(self.selected_base_url.clone());
+        }
+        self.save_settings();
+        self.connect_started = true;
+        self.phase = Phase::Running;
         self.status = format!("Connected to {host_name}.");
         self.needs_refresh = true;
         self.screen = Screen::Notes;

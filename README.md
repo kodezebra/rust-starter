@@ -4,38 +4,64 @@ A small launcher for LAN desktop products: one host PC owns the database,
 other PCs are thin clients over HTTP. Networking is solved once in a shared
 crate; each product is mostly business logic, database, and screens.
 
-Version `0.1.0` ships a **notes** example end-to-end (create, search, edit,
+Version `0.2.0` ships a **notes** example end-to-end (create, search, edit,
 delete) so every shared pattern is exercised. Clone this repo, strip the
 notes modules (checklist below), and build your product.
+
+## Use (no flags, no terminal)
+
+Double-click the app. On first launch a picker asks how this computer will
+be used — the answer is remembered, and every later launch opens straight
+into the app:
+
+- **Host computer** — keeps the data, shares it with other computers.
+  Pair others from **Network → Allow a new computer** (6-digit code,
+  valid 2 minutes). Clients reconnect automatically after pairing once.
+- **Just me (standalone)** — everything stays on this computer: no server,
+  no discovery, no firewall prompt.
+- **Connect to a host** — find the host on the LAN (or type its address),
+  enter the code shown on the host once, done.
+
+Roles can be changed later in **Network** (“Share with other computers”,
+“Disconnect”, “Choose a different setup…”). Discovery is mDNS with a
+manual-IP fallback; discovery is not authorization — pairing is required.
+The host stores only token hashes and can revoke a device instantly.
+Token storage: OS keyring when available, restricted file fallback otherwise.
+
+- **Host/client, no sync engine (v1).** The host's SQLite database
+  (WAL + busy timeout) is the single source of truth. Clients send
+  requests; if the host is unreachable the app shows *Disconnected*
+  instead of queueing writes. Never open the host DB over a file share.
+- Plain HTTP on a **private** LAN is the v1 trade-off; TLS is a later step.
 
 ## Architecture
 
 ```
 Host PC                              Client PCs
 ┌─────────────────────────┐          ┌─────────────────────────┐
-│ app-egui (host mode)    │          │ app-egui (client mode)  │
-│  ├─ notes screens       │  HTTP    │  ├─ same notes screens  │
+│ app-egui (host role)    │          │ app-egui (client role)  │
+│  ├─ product screens     │  HTTP    │  ├─ same screens        │
 │  ├─ Axum API (app-core) │◄────────►│  └─ lan-net client      │
 │  ├─ SQLite (authoritative)         └─────────────────────────┘
 │  └─ lan-net server + mDNS advertise
 └─────────────────────────┘
+Standalone role: app-egui + app-core only, no server at all.
 ```
 
-- **Host/client, no sync engine (v1).** The host's SQLite database is the
-  single source of truth. Clients send requests; if the host is unreachable
-  the client shows *Disconnected* instead of queueing writes.
-- **Discovery:** mDNS (`mdns-sd`) advertisement/browse, with manual-IP
-  fallback. Discovery is not authorization — pairing is required.
-- **Pairing:** host shows a 6-digit code (2 minutes, 3 attempts); client
-  exchanges it once for a per-device token. Token storage: OS keyring when
-  available (`keyring` feature), restricted file fallback otherwise.
-  The host stores only token hashes and can revoke a device instantly.
-- **Stack:** Rust, `tokio` + `axum` + `reqwest`, `rusqlite` (bundled SQLite,
-  WAL), `serde`, `uuid`, `tracing`, and `egui`/`eframe` for one small native
-  binary on Windows/Linux. No broker, no custom TCP protocol.
-
-Plain HTTP on a **private** LAN is the v1 trade-off; TLS is a later step.
-Never expose the host SQLite file over a network share — clients use HTTP only.
+- **Stack:** Rust, `tokio` + `axum` + `reqwest` (rustls), `rusqlite`
+  (bundled SQLite), `serde`, `uuid`, `tracing`, and `egui`/`eframe`
+  for one small native binary on Windows/Linux. No broker, no custom
+  TCP protocol. On Windows the UI renders with **Glow (OpenGL) only** —
+  `wgpu` is compiled out to avoid Vulkan/DX12 failures on VMs, RDP
+  sessions, and old drivers.
+- **Windows startup failures** go to `%LOCALAPPDATA%\notes-starter\app.log`
+  (plus `panic.log`) and a native error dialog — never a silent
+  flash-and-close. `notes-starter --check` runs support diagnostics
+  (data-dir writable, host port bind, saved-host reachability).
+- **Firewall:** if Windows asks to allow the app, choose **Private**
+  networks only. If another PC can't find this host, check both are on
+  the same LAN, the network profile is Private, and re-check in the
+  host's Network screen (it shows this computer's `IP:8787` address).
 
 ## Crates
 
@@ -43,34 +69,45 @@ Never expose the host SQLite file over a network share — clients use HTTP only
 |---|---|
 | `crates/lan-net` | Shared and reusable: discovery, server/client bootstrap, pairing, device tokens, connection state. No product code. Optional egui widgets behind the `egui-ui` feature. |
 | `crates/app-core` | This product: `domain/`, `db/` (schema + repositories), `services/`, `api/`. Replace the `notes` modules for a real product. |
-| `crates/app-egui` | Desktop binary `notes-starter`: host and client in one executable. Screens under `src/screens/`. |
+| `crates/app-egui` | Desktop binary `notes-starter`: picker, host/client/standalone in one executable. Screens under `src/screens/`; settings/startup/logging in `src/settings.rs`, `src/startup.rs`, `src/logging.rs`. |
 
 Product identity (app id, mDNS service name, port, db filename) lives in one
-place: `crates/app-core/src/config.rs`.
+place: `crates/app-core/src/config.rs`. The picker, pairing, discovery,
+logging, and Windows behaviour come free in every clone — your work is the
+marked example modules only.
 
-## Run
-
-Two computers on the same private LAN (or one machine, two data dirs):
+## Run (developers)
 
 ```sh
-# Host PC (first the host only):
-cargo run -p app-egui -- --mode host
-
-# Second PC / second instance:
-cargo run -p app-egui -- --mode client --data-dir ./client-data
+cargo run            # plain: first-run picker, or the saved role after that
+cargo run -- --check # support diagnostics, no window needed
 ```
 
-1. On the host: **Network → Allow a new computer** — note the 6-digit code.
-2. On the client: **Network → Look for computers…** (or type the host's IP),
-   enter the code, **Connect**. Pairing happens once; reconnect is automatic.
+Developer overrides (never needed by end users): `--mode host|client|standalone`,
+`--data-dir PATH`, `--port N`, `--name LABEL`, `--host URL`. To test
+host + client on one machine:
 
-Useful flags: `--port N`, `--name LABEL`, `--host 192.168.1.10` (client),
-`--help`. Data (database, tokens) lives in the platform data dir
-(`notes-starter`) unless `--data-dir` is given.
+```sh
+cargo run                                  # terminal 1: pick Host, note the code
+cargo run -- --mode client --data-dir ./client-data   # terminal 2: pair with the code
+```
 
-Windows notes: the app must be allowed through Windows Firewall on a
-*Private* network profile. Installer/firewall automation is intentionally
-not in `0.1.0` — expect that headache to be handled as a follow-up.
+Data (database, settings, tokens, logs) lives in the platform data dir
+(`notes-starter`) unless `--data-dir` is given. Windows packaging note:
+the app must be allowed through Windows Firewall on a *Private* network;
+a proper installer that adds the rule is planned after the portable
+release (below). Unsigned builds may trigger SmartScreen
+(“More info” → “Run anyway”).
+
+## Distribution
+
+Pushing a semver tag (`0.2.0`, `0.3.0`, …) on `main` runs
+`.github/workflows/release.yml`: it builds Linux (ubuntu-22.04) and
+Windows (MSVC) release binaries, audits Windows DLL dependencies, and
+attaches a `.tar.gz` / `.zip` (plus `SHA256SUMS.txt`) to a GitHub Release.
+Users just download, unzip, and run — no Rust required. CI
+(`ci.yml`) runs fmt/clippy/tests on Linux + Windows for every push/PR,
+including a Windows launch-and-health smoke test.
 
 ## Verify
 
@@ -100,10 +137,11 @@ exercises pairing, idempotent create, search, update, delete over real HTTP.
 4. Change the example identity in `app-core/src/config.rs`
    (`app_id`, service type such as `_school._tcp`, port, db filename,
    display name) and the binary name in `crates/app-egui/Cargo.toml`.
-5. Keep `lan-net` untouched. When a second product repeats a pattern inside
-   `app-core` (e.g. a SQLite helper), extract it then — not before.
+5. Keep `lan-net` and the picker/settings/logging shell untouched. When a
+   second product repeats a pattern inside `app-core` (e.g. a SQLite
+   helper), extract it then — not before.
 
 ## Workflow
 
 See `AGENTS.md`: feature branches merge into `main`, plain semver tags
-(`0.1.0`, `0.2.0`, …) on `main`, only `main` is pushed.
+(`0.1.0`, `0.2.0`, …) only on tested release merges, only `main` is pushed.
