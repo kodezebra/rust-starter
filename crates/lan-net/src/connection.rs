@@ -2,6 +2,7 @@
 /// connection problems are visible instead of mysterious.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConnectionState {
+    Standalone,
     Disconnected {
         reason: String,
     },
@@ -29,6 +30,7 @@ impl ConnectionState {
 
     pub fn label(&self) -> String {
         match self {
+            Self::Standalone => "Standalone — data stays on this computer".to_string(),
             Self::Disconnected { reason } => format!("Disconnected — {reason}"),
             Self::Discovered { host_name, .. } => format!("Found {host_name} — not paired yet"),
             Self::Connected { host_name, .. } => format!("Connected to {host_name}"),

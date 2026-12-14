@@ -6,6 +6,7 @@ use crate::discovery::DiscoveredHost;
 
 pub fn show_status(ui: &mut egui::Ui, state: &ConnectionState) {
     let (text, color) = match state {
+        ConnectionState::Standalone => (state.label(), ui.visuals().strong_text_color()),
         ConnectionState::Connected { .. } => (state.label(), egui::Color32::DARK_GREEN),
         ConnectionState::Discovered { .. } => (state.label(), egui::Color32::DARK_BLUE),
         ConnectionState::Disconnected { .. } => (state.label(), ui.visuals().strong_text_color()),
