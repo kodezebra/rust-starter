@@ -29,8 +29,9 @@ uuid.workspace = true
 # Windows: Glow (OpenGL) renderer only. Compiling wgpu out removes Vulkan/DX12
 # adapter failures on VMs, RDP sessions and old Intel drivers (flash-and-close).
 [target.'cfg(windows)'.dependencies]
-eframe = { version = "0.32", default-features = false, features = ["glow"] }
+eframe = { version = "0.32", default-features = false, features = ["glow", "wgpu"] }
 rfd = "0.15"
+windows-sys = { version = "0.59", features = ["Win32_System_Console"] }
 
 [target.'cfg(not(windows))'.dependencies]
 eframe = { version = "0.32", features = ["wayland", "x11"] }

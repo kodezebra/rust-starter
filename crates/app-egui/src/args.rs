@@ -2,6 +2,34 @@ use anyhow::{bail, Result};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RendererChoice {
+    Glow,
+    Wgpu,
+}
+
+impl RendererChoice {
+    pub fn parse(text: &str) -> Result<Self> {
+        match text {
+            "glow" => Ok(Self::Glow),
+            "wgpu" => Ok(Self::Wgpu),
+            other => bail!("--renderer must be glow or wgpu, got {other}"),
+        }
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Glow => "glow",
+            Self::Wgpu => "wgpu",
+        }
+    }
+}
+
+/// Exit code a `--ui-child` process uses for renderer-init failures,
+/// signalling the Windows supervisor to try the other renderer.
+pub const RENDERER_EXIT_CODE: i32 = 42;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Host,
     Client,
@@ -19,6 +47,11 @@ pub struct Args {
     pub check: bool,
     /// Developer/support mode: run the host server without a window.
     pub serve_only: bool,
+    /// Support override; normal launches go through the Windows
+    /// renderer supervisor (glow first, wgpu fallback).
+    pub renderer: Option<RendererChoice>,
+    /// Set only by the supervisor when it spawns a UI child process.
+    pub ui_child: Option<RendererChoice>,
 }
 
 /// Hand-rolled on purpose: a handful of flags do not justify a CLI framework.
@@ -45,8 +78,10 @@ pub fn parse() -> Result<Args> {
             "--name" => args.name = Some(value("--name")?),
             "--check" => args.check = true,
             "--serve-only" => args.serve_only = true,
+            "--renderer" => args.renderer = Some(RendererChoice::parse(&value("--renderer")?)?),
+            "--ui-child" => args.ui_child = Some(RendererChoice::parse(&value("--ui-child")?)?),
             "-h" | "--help" => {
-                println!("Usage: notes-starter [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check] [--serve-only]");
+                println!("Usage: notes-starter [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check] [--serve-only] [--renderer glow|wgpu]");
                 println!("End users need no flags: the first-run picker sets everything up.");
                 std::process::exit(0);
             }
