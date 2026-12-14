@@ -66,26 +66,37 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          # Runners only have a basic display driver (OpenGL 1.1), which
+          # Glow rejects. Mesa's llvmpipe gives the runner software
+          # OpenGL 3.x so the real GUI path can start. Best effort only:
+          # the health probe below is the actual assertion.
+          try {
+            winget install -e --id Mesa3D.Mesa3D --accept-package-agreements --accept-source-agreements --silent
+            Write-Host "winget Mesa3D exit=$LASTEXITCODE"
+          } catch { Write-Warning "Mesa install skipped: $_" }
           $dir = Join-Path $env:RUNNER_TEMP "notes-smoke"
           New-Item -ItemType Directory -Force $dir | Out-Null
           $proc = Start-Process .\target\debug\notes-starter.exe `
             -ArgumentList '--mode','host','--data-dir',$dir,'--port','18788' `
             -PassThru -WindowStyle Hidden
+          $health = $null
           try {
             $healthy = $false
             foreach ($i in 1..20) {
               if ($proc.HasExited) { break }
-              try {
-                $health = Invoke-RestMethod -Uri http://127.0.0.1:18788/api/v1/health -TimeoutSec 2
-                if ($health.app_id -eq "com.example.notes") { $healthy = $true; break }
-              } catch { Start-Sleep -Seconds 1 }
+              $raw = & curl.exe -s --noproxy "*" http://127.0.0.1:18788/api/v1/health
+              if ($LASTEXITCODE -eq 0 -and $raw -match "com\.example\.notes") {
+                $health = $raw; $healthy = $true; break
+              }
+              Write-Host "health attempt $i failed (curl exit=$LASTEXITCODE): $raw"
+              Start-Sleep -Seconds 1
             }
             if (-not $healthy) {
               $log = Join-Path $dir "app.log"
               if (Test-Path $log) { Get-Content $log }
               throw "notes-starter did not become healthy (exited=$($proc.HasExited))"
             }
-            Write-Host "smoke test healthy: $($health | ConvertTo-Json -Compress)"
+            Write-Host "smoke test healthy: $health"
           } finally {
             if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force }
           }
