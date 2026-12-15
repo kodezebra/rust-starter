@@ -90,6 +90,7 @@ Standalone role: app-egui + app-core only, no server at all.
 | `crates/lan-net` | Shared and reusable: discovery, server/client bootstrap, pairing, device tokens, connection state. No product code. Optional egui widgets behind the `egui-ui` feature. |
 | `crates/app-core` | This product: `domain/`, `db/` (schema + repositories), `services/`, `api/`. Replace the `notes` modules for a real product. |
 | `crates/app-egui` | Desktop binary `notes-starter`: picker, host/client/standalone in one executable. Screens under `src/screens/`; settings/startup/logging in `src/settings.rs`, `src/startup.rs`, `src/logging.rs`. |
+| `crates/shared-ui` | Shared visual system, presentation only: design tokens (`Rgb`/`Palette`, WCAG-derived accent ink), theme + Inter/JetBrains fonts, widget primitives, Lucide icon vocabulary, and shell regions (rail/sidebar/status/workspace), behind the `widgets`/`icons`/`shell` cargo features. No entry-point ownership — the app keeps window/renderer/startup. Product palette values live in `app-egui/src/theme.rs`. Run the showcase with `cargo run -- --showcase`. |
 
 Product identity (app id, mDNS service name, port, db filename) lives in one
 place: `crates/app-core/src/config.rs`. The picker, pairing, discovery,

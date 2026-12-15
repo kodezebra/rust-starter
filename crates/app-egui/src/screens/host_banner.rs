@@ -30,7 +30,7 @@ impl NotesApp {
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new("● Sharing")
-                            .color(egui::Color32::from_rgb(70, 190, 110))
+                            .color(shared_ui::theme::current(ui.ctx()).success)
                             .strong(),
                     );
                     ui.label(format!("Other computers can connect at {address}"));
@@ -53,7 +53,7 @@ impl NotesApp {
                         egui::RichText::new(format!(
                             "● Can't reach the host computer right now.{last}"
                         ))
-                        .color(egui::Color32::from_rgb(230, 150, 60))
+                        .color(shared_ui::theme::current(ui.ctx()).warning)
                         .strong(),
                     );
                     if ui.button("Retry").clicked() {

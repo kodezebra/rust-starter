@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/lan-net", "crates/app-core", "crates/app-egui"]
+members = [
+    "crates/lan-net",
+    "crates/app-core",
+    "crates/app-egui",
+    "crates/shared-ui",
+]
 default-members = ["crates/app-egui"]
 
 [workspace.package]
@@ -16,6 +21,8 @@ chrono = { version = "0.4", features = ["serde"] }
 dirs = "6"
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "links", "wayland", "x11"] }
 egui = "0.36.2"
+egui_extras = { version = "0.36.2", features = ["svg"] }
+egui-lucide = "0.1.0"
 keyring = "3"
 mdns-sd = "0.21"
 rand = "0.8"

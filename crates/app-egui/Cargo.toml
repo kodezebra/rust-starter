@@ -17,6 +17,7 @@ chrono.workspace = true
 dirs.workspace = true
 egui.workspace = true
 lan-net = { path = "../lan-net", features = ["egui-ui", "keyring"] }
+shared-ui = { path = "../shared-ui", features = ["shell"] }
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

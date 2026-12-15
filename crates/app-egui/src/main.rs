@@ -107,7 +107,8 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
         .clone()
         .or_else(|| settings.last_base_url.clone())
         .unwrap_or_default();
-    let app = app::NotesApp::new(
+    let zoom = settings.zoom();
+    let mut app = app::NotesApp::new(
         rt,
         config.clone(),
         data_dir.to_path_buf(),
@@ -117,12 +118,18 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
         initial_url,
         label,
     )?;
+    app.showcase = args.showcase;
 
+    let (inner, min) = if args.showcase {
+        ([1180.0, 760.0], [880.0, 560.0])
+    } else {
+        ([880.0, 620.0], [640.0, 440.0])
+    };
     let options = eframe::NativeOptions {
         renderer: renderer_for(args),
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([880.0, 620.0])
-            .with_min_inner_size([640.0, 440.0]),
+            .with_inner_size(inner)
+            .with_min_inner_size(min),
         ..Default::default()
     };
     // Renderer setup panics in backend internals must surface as a
@@ -133,7 +140,7 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
             options,
             Box::new(
                 move |creation| -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
-                    theme::apply(&creation.egui_ctx);
+                    theme::apply(&creation.egui_ctx, zoom);
                     Ok(Box::new(app))
                 },
             ),

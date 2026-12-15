@@ -42,7 +42,7 @@ impl NotesApp {
             ui.label("Waiting for the Windows permission prompt…");
         }
         if let Some(error) = &self.firewall_error {
-            ui.label(egui::RichText::new(error).color(egui::Color32::from_rgb(200, 40, 40)));
+            ui.label(egui::RichText::new(error).color(shared_ui::theme::current(ui.ctx()).danger));
             let exe = std::env::current_exe()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|_| "<path-to-notes-starter.exe>".into());
