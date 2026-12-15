@@ -53,27 +53,33 @@ jobs:
           }
 
       - name: Package (Linux)
+        id: package
         if: runner.os == 'Linux'
         run: |
           mkdir -p dist
           cp target/release/notes-starter dist/
           cp README.md LICENSE dist/
           cp packaging/notes-starter.desktop dist/
-          tar -czf "${{ matrix.artifact }}.tar.gz" -C dist .
+          FILE="notes-starter-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
+          tar -czf "$FILE" -C dist .
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
 
       - name: Package (Windows)
+        id: package
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target\release\notes-starter.exe dist\
           Copy-Item README.md, LICENSE dist\
-          Compress-Archive -Path dist\* -DestinationPath "${{ matrix.artifact }}.zip"
+          $file = "notes-starter-$env:GITHUB_REF_NAME-windows-x86_64.zip"
+          Compress-Archive -Path dist\* -DestinationPath $file
+          "file=$file" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ matrix.artifact }}.${{ matrix.archive }}
+          path: ${{ steps.package.outputs.file }}
           if-no-files-found: error
 
   release:

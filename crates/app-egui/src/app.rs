@@ -198,6 +198,11 @@ impl NotesApp {
         ui.horizontal(|ui| {
             ui.heading(&self.config.lan.display_name);
             ui.label(self.role_badge());
+            ui.label(
+                egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
+                    .small()
+                    .weak(),
+            );
             ui.add_space(16.0);
             if ui
                 .selectable_label(self.screen == Screen::Notes, "Notes")

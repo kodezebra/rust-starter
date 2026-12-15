@@ -5,7 +5,16 @@ impl NotesApp {
     /// First-run setup: pick this computer's role once. Everything
     /// after this is remembered — daily launches skip this screen.
     pub fn show_picker(&mut self, ui: &mut egui::Ui) {
+        // Three setup cards plus the full client section overflow
+        // short windows (small screens, OS display scaling) — the
+        // pairing code field must always be reachable by scrolling.
+        egui::ScrollArea::vertical().show(ui, |ui| {
         ui.heading(&self.config.lan.display_name);
+        ui.label(
+            egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
+                .small()
+                .weak(),
+        );
         ui.label("Welcome. How will this computer be used?");
         ui.add_space(10.0);
         label_row(ui, "Name of this computer", &mut self.device_name);
@@ -37,6 +46,7 @@ impl NotesApp {
             ui.heading("Connect to a host computer");
             ui.label("Another computer is the host. Find it below and pair once — after that this app reconnects by itself.");
             self.show_client_section(ui, false);
+        });
         });
     }
 

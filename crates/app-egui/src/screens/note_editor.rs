@@ -61,7 +61,7 @@ impl NotesApp {
         ui.add_space(8.0);
         ui.add(
             egui::TextEdit::multiline(&mut editor.body)
-                .desired_rows(12)
+                .desired_rows(6)
                 .desired_width(f32::INFINITY)
                 .hint_text("Write here…"),
         );
