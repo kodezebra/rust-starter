@@ -4,7 +4,7 @@ A small launcher for LAN desktop products: one host PC owns the database,
 other PCs are thin clients over HTTP. Networking is solved once in a shared
 crate; each product is mostly business logic, database, and screens.
 
-Version `0.3.4` ships a **notes** example end-to-end (create, search, edit,
+Version `0.4.0` ships a **notes** example end-to-end (create, search, edit,
 delete) so every shared pattern is exercised. Clone this repo, strip the
 notes modules (checklist below), and build your product.
 
@@ -140,7 +140,7 @@ a GitHub Release.
   (Inno Setup 6). Per-user install — no admin rights — with Start menu
   shortcuts, an optional desktop shortcut (checked by default), a branded
   uninstaller, and a branded EXE/shortcut icon. Build it locally with
-  `pwsh scripts/build-windows-installer.ps1 -Version 0.3.4` (needs
+  `pwsh scripts/build-windows-installer.ps1 -Version 0.4.0` (needs
   `choco install innosetup -y`). The plain `.zip` remains as a portable
   fallback. Unsigned builds still show SmartScreen on first run.
 - **Linux:** `.tar.gz` with the binary, a `.desktop` file that uses the

@@ -14,7 +14,7 @@ Version string shown in Setup and in the output filename.
 Use the existing target\release\notes-starter.exe (CI already built it).
 #>
 param(
-    [string]$Version = "0.1.0",
+    [string]$Version = "0.4.0",
     [switch]$SkipBuild
 )
 
