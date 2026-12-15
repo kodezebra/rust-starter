@@ -10,13 +10,11 @@ mod logging;
 mod screens;
 mod settings;
 mod startup;
-#[cfg(windows)]
-mod supervisor;
 mod theme;
 
 use args::RendererChoice;
 use lan_net::discovery;
-use settings::{initial_role, RendererPref, Role, Settings};
+use settings::{initial_role, Role, Settings};
 use std::path::{Path, PathBuf};
 
 fn main() {
@@ -42,45 +40,13 @@ fn real_main() -> i32 {
         .data_dir
         .clone()
         .unwrap_or_else(app_core::config::default_data_dir);
-
-    // Normal Windows launches go through the renderer supervisor,
-    // which spawns this same binary as a --ui-child process.
-    #[cfg(windows)]
-    if args.ui_child.is_none() && args.renderer.is_none() && !args.check && !args.serve_only {
-        return supervisor::run(&args, &data_dir);
-    }
-
     match run(&args, &data_dir) {
         Ok(code) => code,
         Err(error) => {
-            if args.ui_child.is_some() {
-                // The supervisor owns the dialog; children only log
-                // and signal the outcome via exit code.
-                tracing::error!("fatal: {error:#}");
-                eprintln!("notes-starter: {error:#}");
-                if is_renderer_error(&error) {
-                    return args::RENDERER_EXIT_CODE;
-                }
-                return 1;
-            }
             error_dialog::report(&error, &data_dir);
             1
         }
     }
-}
-
-fn is_renderer_error(error: &anyhow::Error) -> bool {
-    let text = format!("{error:#}").to_lowercase();
-    [
-        "opengl",
-        "egui_glow",
-        "glow",
-        "wgpu",
-        "adapter",
-        "context creation",
-    ]
-    .iter()
-    .any(|needle| text.contains(needle))
 }
 
 fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
@@ -97,7 +63,6 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
     }
 
     let settings = Settings::load(data_dir);
-    let settings_snapshot = settings.clone();
     let role = initial_role(args.mode, &settings);
     let label = args
         .name
@@ -158,40 +123,50 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
             .with_min_inner_size([640.0, 440.0]),
         ..Default::default()
     };
-    eframe::run_native(
-        &config.lan.display_name,
-        options,
-        Box::new(move |creation| {
-            theme::apply(&creation.egui_ctx);
-            Ok(Box::new(app) as Box<dyn eframe::App>)
-        }),
-    )
-    .map_err(|e| anyhow::anyhow!("{e}"))?;
-
-    // A fallback child that opened successfully remembers the
-    // working renderer, so the next launch skips the failed one.
-    if let Some(choice) = args.ui_child {
-        if settings_snapshot.renderer.as_choice() != choice {
-            let mut updated = settings_snapshot;
-            updated.renderer = RendererPref::from_choice(choice);
-            if let Err(e) = updated.save(data_dir) {
-                tracing::warn!("could not save renderer preference: {e}");
-            }
-        }
+    // Renderer setup panics in backend internals must surface as a
+    // dialog + log entry, never as a bare exit-101 flash-close.
+    let native_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        eframe::run_native(
+            &config.lan.display_name,
+            options,
+            Box::new(
+                move |creation| -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
+                    theme::apply(&creation.egui_ctx);
+                    Ok(Box::new(app))
+                },
+            ),
+        )
+    }));
+    match native_result {
+        Ok(Ok(())) => Ok(0),
+        Ok(Err(e)) => Err(anyhow::anyhow!("{e}")),
+        Err(payload) => Err(anyhow::anyhow!(
+            "renderer failed during window startup: {}",
+            panic_message(&payload)
+        )),
     }
-    Ok(0)
 }
 
+fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> String {
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        (*text).to_string()
+    } else if let Some(text) = payload.downcast_ref::<String>() {
+        text.clone()
+    } else {
+        "unknown panic".to_string()
+    }
+}
+
+/// Windows defaults to wgpu: D3D12 works with no vendor driver at all
+/// (WARP software adapter), where Glow fails on Microsoft's OpenGL 1.1
+/// basic driver. Linux defaults to Glow (Mesa llvmpipe covers VMs and
+/// needs no Vulkan loader). `--renderer` overrides for support.
 fn renderer_for(args: &args::Args) -> eframe::Renderer {
     #[cfg(windows)]
     {
-        let choice = args
-            .ui_child
-            .or(args.renderer)
-            .unwrap_or(RendererChoice::Glow);
-        match choice {
-            RendererChoice::Glow => eframe::Renderer::Glow,
-            RendererChoice::Wgpu => eframe::Renderer::Wgpu,
+        match args.renderer {
+            Some(RendererChoice::Glow) => eframe::Renderer::Glow,
+            _ => eframe::Renderer::Wgpu,
         }
     }
     #[cfg(not(windows))]

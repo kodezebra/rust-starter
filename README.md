@@ -4,7 +4,7 @@ A small launcher for LAN desktop products: one host PC owns the database,
 other PCs are thin clients over HTTP. Networking is solved once in a shared
 crate; each product is mostly business logic, database, and screens.
 
-Version `0.2.0` ships a **notes** example end-to-end (create, search, edit,
+Version `0.3.0` ships a **notes** example end-to-end (create, search, edit,
 delete) so every shared pattern is exercised. Clone this repo, strip the
 notes modules (checklist below), and build your product.
 
@@ -51,13 +51,13 @@ Standalone role: app-egui + app-core only, no server at all.
 - **Stack:** Rust, `tokio` + `axum` + `reqwest` (rustls), `rusqlite`
   (bundled SQLite), `serde`, `uuid`, `tracing`, and `egui`/`eframe`
   for one small native binary on Windows/Linux. No broker, no custom
-  TCP protocol. On Windows both renderers are compiled in and a small
-  supervisor picks automatically: Glow first, and if the display driver
-  can't do OpenGL (basic display driver, VMs, RDP) it relaunches with
-  wgpu (DX12/WARP software fallback built into Windows). The working
-  renderer is remembered. The exe is a GUI-subsystem binary — no cmd
-  window on double-click; launched from a terminal it re-attaches to
-  that console so diagnostics still print.
+  TCP protocol. On Windows the UI renders with **wgpu (D3D12)** — Windows
+  ships a WARP software adapter, so it opens even with no vendor graphics
+  driver (where Glow fails: Microsoft's basic driver is OpenGL 1.1 only).
+  Linux renders with Glow (Mesa llvmpipe covers VMs). This matches the
+  proven stride product configuration. The exe is a GUI-subsystem
+  binary — no cmd window on double-click; launched from a terminal it
+  re-attaches to that console so diagnostics still print.
 - **Windows builds statically link the MSVC CRT** (`.cargo/config.toml`), so
   the exe needs no Visual C++ Redistributable — CI audits this with `dumpbin`.
 - **Windows startup failures** go to `%LOCALAPPDATA%\notes-starter\app.log`

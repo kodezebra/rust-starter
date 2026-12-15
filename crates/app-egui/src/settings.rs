@@ -1,4 +1,4 @@
-use crate::args::{Mode, RendererChoice};
+use crate::args::Mode;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -19,46 +19,10 @@ impl Role {
     }
 }
 
-/// Which renderer worked on this machine last time. `Auto` tries
-/// Glow first, then falls back to wgpu (see `supervisor.rs`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum RendererPref {
-    #[default]
-    Auto,
-    Glow,
-    Wgpu,
-}
-
-impl RendererPref {
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn order(self) -> [RendererChoice; 2] {
-        match self {
-            Self::Auto | Self::Glow => [RendererChoice::Glow, RendererChoice::Wgpu],
-            Self::Wgpu => [RendererChoice::Wgpu, RendererChoice::Glow],
-        }
-    }
-
-    pub fn from_choice(choice: RendererChoice) -> Self {
-        match choice {
-            RendererChoice::Glow => Self::Glow,
-            RendererChoice::Wgpu => Self::Wgpu,
-        }
-    }
-
-    pub fn as_choice(self) -> RendererChoice {
-        match self {
-            Self::Auto | Self::Glow => RendererChoice::Glow,
-            Self::Wgpu => RendererChoice::Wgpu,
-        }
-    }
-}
-
 /// Everything the picker remembers between launches. Lives in the
 /// data dir; users never edit it (a corrupt file falls back to the picker).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Settings {
-    #[serde(default)]
-    pub renderer: RendererPref,
     pub role: Option<Role>,
     pub host_name: String,
     pub last_host_id: Option<String>,

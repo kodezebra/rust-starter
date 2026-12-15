@@ -26,15 +26,17 @@ tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 
-# Windows: Glow (OpenGL) renderer only. Compiling wgpu out removes Vulkan/DX12
-# adapter failures on VMs, RDP sessions and old Intel drivers (flash-and-close).
+# Windows: wgpu is the primary renderer (D3D12, with the in-box WARP
+# software adapter as fallback when no vendor driver is installed).
+# Glow stays compiled in as the --renderer glow support override.
+# Linux keeps Glow (Mesa llvmpipe covers VMs, no Vulkan loader needed).
 [target.'cfg(windows)'.dependencies]
-eframe = { version = "0.32", default-features = false, features = ["glow", "wgpu"] }
+eframe = { workspace = true, features = ["wgpu"] }
 rfd = "0.15"
 windows-sys = { version = "0.59", features = ["Win32_System_Console"] }
 
 [target.'cfg(not(windows))'.dependencies]
-eframe = { version = "0.32", features = ["wayland", "x11"] }
+eframe = { workspace = true }
 
 [lints]
 workspace = true

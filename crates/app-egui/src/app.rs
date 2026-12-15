@@ -216,21 +216,23 @@ impl NotesApp {
 }
 
 impl eframe::App for NotesApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    // egui 0.36 hands the app a root `Ui`; panels nest inside it
+    // top, bottom, then central (the stride ui-shell pattern).
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_discovery();
         self.poll_connect_outcome();
         if self.needs_refresh {
             self.load_notes();
         }
         if self.phase == Phase::Running {
-            egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
+            egui::Panel::top("top_bar").show(ui, |ui| {
                 self.show_tabs(ui);
             });
         }
-        egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
+        egui::Panel::bottom("status_bar").show(ui, |ui| {
             ui.label(&self.status);
         });
-        egui::CentralPanel::default().show(ctx, |ui| match self.phase {
+        egui::CentralPanel::default().show(ui, |ui| match self.phase {
             Phase::Picker => self.show_picker(ui),
             Phase::Running if self.screen == Screen::Notes && self.editor.is_some() => {
                 self.show_editor(ui)
@@ -241,7 +243,8 @@ impl eframe::App for NotesApp {
             },
         });
         if self.searching || self.connect_rx.is_some() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
 }
