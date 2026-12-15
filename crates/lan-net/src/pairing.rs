@@ -107,6 +107,17 @@ pub fn hash_token(token: &str) -> String {
     hex_encode(&digest)
 }
 
+/// Display names come from other machines: strip control
+/// characters so a hostile or buggy client can't smuggle newlines
+/// or terminal escapes into logs/UI (the KDE Connect lesson).
+pub fn sanitize_device_name(name: &str) -> String {
+    name.chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
 fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -145,6 +156,13 @@ mod tests {
         let info = svc.start();
         std::thread::sleep(StdDuration::from_millis(10));
         assert!(svc.verify(&info.code).is_err());
+    }
+
+    #[test]
+    fn device_names_are_sanitized() {
+        assert_eq!(sanitize_device_name("  Desk PC\n"), "Desk PC");
+        assert_eq!(sanitize_device_name("a\u{1b}[31mb"), "a[31mb");
+        assert_eq!(sanitize_device_name("\u{0}\u{7}"), "");
     }
 
     #[test]

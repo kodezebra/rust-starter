@@ -32,6 +32,12 @@ Token storage: OS keyring when available, restricted file fallback otherwise.
   (WAL + busy timeout) is the single source of truth. Clients send
   requests; if the host is unreachable the app shows *Disconnected*
   instead of queueing writes. Never open the host DB over a file share.
+  The host window warns before closing or leaving Host role while
+  sharing, and shows a persistent “Sharing at \<LAN-IP\>:8787” banner.
+  Discovery is continuous (hosts appear/leave live, keyed by host
+  identity — a changed IP is picked up automatically), notes refresh
+  in the background with backoff, and a saved client reconnects by
+  itself when its host comes back.
 - Plain HTTP on a **private** LAN is the v1 trade-off; TLS is a later step.
 
 ## Architecture

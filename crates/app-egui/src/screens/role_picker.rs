@@ -1,4 +1,4 @@
-use crate::app::NotesApp;
+use crate::app::{ConfirmAction, NotesApp};
 use crate::components::label_row;
 
 impl NotesApp {
@@ -77,13 +77,7 @@ impl NotesApp {
                 }
             }
             if self.is_host && ui.button("Use standalone (stop sharing)").clicked() {
-                match self.enter_standalone() {
-                    Ok(()) => {
-                        self.save_settings();
-                        self.status = "Standalone again. Sharing stopped.".into();
-                    }
-                    Err(e) => self.status = e,
-                }
+                self.confirm_action = Some(ConfirmAction::Standalone);
             }
             if !self.is_host
                 && !self.is_standalone
@@ -93,7 +87,11 @@ impl NotesApp {
                 self.disconnect_from_host();
             }
             if ui.button("Choose a different setup…").clicked() {
-                self.back_to_picker();
+                if self.is_host {
+                    self.confirm_action = Some(ConfirmAction::Picker);
+                } else {
+                    self.back_to_picker();
+                }
             }
         });
         ui.separator();

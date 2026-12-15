@@ -4,6 +4,7 @@
 
 use crate::adapter::NotesAdapter;
 use crate::app::{NotesApp, Phase, Screen};
+use crate::background::retry_delay;
 use crate::settings::Role;
 use app_core::api::build_router;
 use app_core::AppState;
@@ -49,6 +50,7 @@ impl NotesApp {
     }
 
     fn stop_server(&mut self) {
+        self.host_port = None;
         if let Some(handle) = self.server_handle.take() {
             handle.abort();
         }
@@ -64,13 +66,33 @@ impl NotesApp {
         let addr = self.config.bind_addr();
         // Bind synchronously: a port clash must surface now (dialog or
         // picker message), not as a silently dead background task.
-        let listener = self
-            .rt
-            .block_on(tokio::net::TcpListener::bind(addr))
-            .map_err(|e| {
-                format!("Could not start sharing on {addr}: {e}. Is the app already running?")
-            })?;
-        match discovery::advertise(&self.config.lan, &state.host_id, &state.host_name) {
+        // If the configured port is taken, fall back to a free one and
+        // advertise the actual port (clients learn it via mDNS).
+        let listener = match self.rt.block_on(tokio::net::TcpListener::bind(addr)) {
+            Ok(listener) => listener,
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+                tracing::warn!(
+                    "port {} already in use, using a free port: {e}",
+                    addr.port()
+                );
+                self.rt
+                    .block_on(tokio::net::TcpListener::bind("0.0.0.0:0"))
+                    .map_err(|e| format!("Could not start sharing: {e}"))?
+            }
+            Err(e) => {
+                return Err(format!(
+                    "Could not start sharing on {addr}: {e}. Is the app already running?"
+                ));
+            }
+        };
+        let actual_port = listener
+            .local_addr()
+            .map(|a| a.port())
+            .unwrap_or(self.config.lan.port);
+        self.host_port = Some(actual_port);
+        let mut advertise_config = self.config.lan.clone();
+        advertise_config.port = actual_port;
+        match discovery::advertise(&advertise_config, &state.host_id, &state.host_name) {
             Ok(advertiser) => self._advertiser = Some(advertiser),
             Err(e) => {
                 tracing::warn!("mDNS unavailable, manual address still works: {e}");
@@ -97,6 +119,7 @@ impl NotesApp {
     pub(crate) fn enter_host(&mut self) -> Result<(), String> {
         let state = self.ensure_local_state()?;
         self.start_server(state.clone())?;
+        self.host_lan_ip = discovery::primary_local_ip().map(|ip| ip.to_string());
         self.apply_local_state(&state, false);
         self.connection = ConnectionState::Connected {
             base_url: format!("http://127.0.0.1:{}", self.config.lan.port),
@@ -128,7 +151,8 @@ impl NotesApp {
         self.settings.last_base_url = None;
         self.selected_base_url.clear();
         self.adapter = None;
-        self.connect_started = false;
+        self.connect_failures = 0;
+        self.next_connect_retry = None;
         self.connection = ConnectionState::disconnected("not connected");
         self.status = "Disconnected. Find the host again in Network.".into();
         self.save_settings();
@@ -181,26 +205,31 @@ impl NotesApp {
     /// Runs on a worker thread so the window never freezes on a
     /// dead host; the outcome is polled in `update`.
     pub(crate) fn attempt_saved_connection(&mut self) {
-        if self.connect_started || self.adapter.is_some() || self.connect_rx.is_some() {
+        if self.adapter.is_some() || self.connect_rx.is_some() {
             return;
         }
-        let (Some(base_url), Some(host_id)) = (
-            self.settings.last_base_url.clone(),
-            self.settings.last_host_id.clone(),
-        ) else {
+        let Some(host_id) = self.settings.last_host_id.clone() else {
+            return;
+        };
+        // Prefer the address discovery currently resolves for this
+        // host id (DHCP leases change); fall back to the saved URL.
+        let base_url = self
+            .browser
+            .as_ref()
+            .and_then(|b| b.find_by_id(&host_id))
+            .map(|host| host.base_url)
+            .or_else(|| self.settings.last_base_url.clone());
+        let Some(base_url) = base_url else {
             return;
         };
         let Ok(Some(token)) = self.token_store.load(&host_id) else {
             return;
         };
-        if self.selected_base_url.is_empty() {
-            self.selected_base_url = base_url.clone();
-        }
-        self.connect_started = true;
+        self.selected_base_url = base_url.clone();
         let device_id = self.device_id.clone();
         let (tx, rx) = std::sync::mpsc::channel::<ConnectOutcome>();
         std::thread::spawn(move || {
-            let outcome = try_saved_connect(base_url, host_id, token, device_id);
+            let outcome = crate::background::try_saved_connect(base_url, host_id, token, device_id);
             let _ = tx.send(outcome);
         });
         self.connect_rx = Some(rx);
@@ -225,9 +254,18 @@ impl NotesApp {
                     None => {
                         self.connection = ConnectionState::disconnected("saved host unreachable");
                         self.status = format!(
-                            "Could not reach the saved host: {}. Open Network to retry.",
+                            "Could not reach the saved host: {}. Will keep trying.",
                             outcome.error
                         );
+                        if outcome.error.to_lowercase().contains("unauthorized") {
+                            // Revoked token: retrying with it loops forever.
+                            self.next_connect_retry = None;
+                        } else {
+                            self.connect_failures += 1;
+                            self.next_connect_retry = Some(
+                                std::time::Instant::now() + retry_delay(self.connect_failures),
+                            );
+                        }
                         if self.phase == Phase::Running && self.screen == Screen::Notes {
                             self.screen = Screen::Network;
                         }
@@ -240,46 +278,4 @@ impl NotesApp {
             }
         }
     }
-}
-
-fn try_saved_connect(
-    base_url: String,
-    host_id: String,
-    token: String,
-    device_id: String,
-) -> ConnectOutcome {
-    let mut outcome = ConnectOutcome {
-        client: None,
-        host_name: String::new(),
-        host_id: host_id.clone(),
-        device_id,
-        error: String::new(),
-    };
-    let client = match LanClient::new(base_url).map(|c| c.with_token(token)) {
-        Ok(client) => client,
-        Err(e) => {
-            outcome.error = e.to_string();
-            return outcome;
-        }
-    };
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(runtime) => runtime,
-        Err(e) => {
-            outcome.error = e.to_string();
-            return outcome;
-        }
-    };
-    match runtime.block_on(client.health()) {
-        Ok(info) => {
-            outcome.host_name = info.host_name;
-            outcome.client = Some(client);
-        }
-        Err(e) => {
-            outcome.error = e.to_string();
-        }
-    }
-    outcome
 }

@@ -47,8 +47,11 @@ impl NotesApp {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|_| "<path-to-notes-starter.exe>".into());
             let command = fallback_command(&exe, self.config.lan.port);
-            ui.label("Or run this in an administrator terminal:");
-            ui.monospace(command);
+            ui.label("Or copy this into an administrator terminal:");
+            ui.monospace(&command);
+            if ui.button("Copy command").clicked() {
+                ui.ctx().copy_text(command);
+            }
         }
         let needs_private = self
             .firewall_probe

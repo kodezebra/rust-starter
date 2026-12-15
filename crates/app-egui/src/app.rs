@@ -4,13 +4,15 @@ use crate::settings::{Role, Settings};
 use crate::startup::ConnectOutcome;
 use app_core::domain::notes::Note;
 use app_core::{AppState, ProductConfig};
-use lan_net::discovery::{Advertiser, DiscoveredHost};
+use lan_net::discovery::{Advertiser, Browser, DiscoveredHost};
 use lan_net::pairing::{PairStartInfo, PairingService};
 use lan_net::store::default_token_store;
 use lan_net::{ConnectionState, TokenStore};
 use rusqlite::Connection;
-use std::path::{Path, PathBuf};
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
+use std::time::Instant;
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
@@ -27,6 +29,15 @@ pub enum Phase {
 pub enum Screen {
     Notes,
     Network,
+}
+
+/// Destructive transitions that need explicit confirmation while
+/// this computer is hosting (closing the window, stopping sharing).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmAction {
+    CloseWindow,
+    Standalone,
+    Picker,
 }
 
 pub struct NotesApp {
@@ -57,13 +68,23 @@ pub struct NotesApp {
     pub(crate) editor: Option<EditorState>,
     pub(crate) delete_confirm: Option<Uuid>,
     pub(crate) hosts: Vec<DiscoveredHost>,
-    pub(crate) searching: bool,
-    pub(crate) search_rx: Option<mpsc::Receiver<Vec<DiscoveredHost>>>,
+    pub(crate) browser: Option<Browser>,
+    pub(crate) refresh_rx: Option<mpsc::Receiver<crate::background::RefreshOutcome>>,
+    pub(crate) last_poll_at: Option<Instant>,
+    pub(crate) poll_failures: u32,
+    pub(crate) last_contact_at: Option<Instant>,
+    pub(crate) last_device_check: Option<Instant>,
+    pub(crate) device_ids_seen: Option<HashSet<String>>,
+    pub(crate) connect_failures: u32,
+    pub(crate) next_connect_retry: Option<Instant>,
+    pub(crate) host_lan_ip: Option<String>,
+    pub(crate) host_port: Option<u16>,
+    pub(crate) confirm_action: Option<ConfirmAction>,
+    pub(crate) bypass_close_confirm: bool,
     pub(crate) manual_url: String,
     pub(crate) selected_base_url: String,
     pub(crate) pair_code: String,
     pub(crate) host_pairing: Option<PairStartInfo>,
-    pub(crate) connect_started: bool,
     pub(crate) connect_rx: Option<mpsc::Receiver<ConnectOutcome>>,
     pub(crate) firewall_rx: Option<mpsc::Receiver<crate::firewall_fix::ProbeOutcome>>,
     pub(crate) firewall_busy: bool,
@@ -115,7 +136,7 @@ impl NotesApp {
             String::new()
         };
         let token_store = default_token_store(&config.lan.app_id, &data_dir);
-        let device_id = device_id_for(&data_dir);
+        let device_id = crate::background::device_id_for(&data_dir);
         let mut app = Self {
             rt,
             config,
@@ -143,13 +164,23 @@ impl NotesApp {
             editor: None,
             delete_confirm: None,
             hosts: Vec::new(),
-            searching: false,
-            search_rx: None,
+            browser: None,
+            refresh_rx: None,
+            last_poll_at: None,
+            poll_failures: 0,
+            last_contact_at: None,
+            last_device_check: None,
+            device_ids_seen: None,
+            connect_failures: 0,
+            next_connect_retry: None,
+            host_lan_ip: None,
+            host_port: None,
+            confirm_action: None,
+            bypass_close_confirm: false,
             manual_url: initial_url,
             selected_base_url,
             pair_code: String::new(),
             host_pairing: None,
-            connect_started: false,
             connect_rx: None,
             firewall_rx: None,
             firewall_busy: false,
@@ -183,6 +214,9 @@ impl NotesApp {
             Ok(notes) => {
                 self.notes = notes;
                 self.needs_refresh = false;
+                self.poll_failures = 0;
+                self.last_poll_at = Some(Instant::now());
+                self.last_contact_at = Some(Instant::now());
             }
             Err(message) => {
                 self.needs_refresh = false;
@@ -194,47 +228,23 @@ impl NotesApp {
             }
         }
     }
-
-    fn role_badge(&self) -> &'static str {
-        match self.phase {
-            Phase::Picker => "[Setup]",
-            Phase::Running if self.is_standalone => "[Standalone]",
-            Phase::Running if self.is_host => "[Host]",
-            Phase::Running => "[Client]",
-        }
-    }
-
-    fn show_tabs(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.heading(&self.config.lan.display_name);
-            ui.label(self.role_badge());
-            ui.label(
-                egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
-                    .small()
-                    .weak(),
-            );
-            ui.add_space(16.0);
-            if ui
-                .selectable_label(self.screen == Screen::Notes, "Notes")
-                .clicked()
-            {
-                self.screen = Screen::Notes;
-            }
-            if ui
-                .selectable_label(self.screen == Screen::Network, "Network")
-                .clicked()
-            {
-                self.screen = Screen::Network;
-            }
-        });
-    }
 }
 
 impl eframe::App for NotesApp {
     // egui 0.36 hands the app a root `Ui`; panels nest inside it
     // top, bottom, then central (the stride ui-shell pattern).
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.poll_discovery();
+        let close_requested = ui.ctx().input(|i| i.viewport().close_requested());
+        if close_requested
+            && self.is_host
+            && !self.bypass_close_confirm
+            && self.confirm_action.is_none()
+        {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_action = Some(ConfirmAction::CloseWindow);
+        }
+        self.tick_background();
         self.poll_connect_outcome();
         self.poll_firewall();
         if self.needs_refresh {
@@ -244,6 +254,7 @@ impl eframe::App for NotesApp {
             egui::Panel::top("top_bar").show(ui, |ui| {
                 self.show_tabs(ui);
             });
+            self.show_banner(ui);
         }
         egui::Panel::bottom("status_bar").show(ui, |ui| {
             ui.label(&self.status);
@@ -258,24 +269,19 @@ impl eframe::App for NotesApp {
                 Screen::Network => self.show_network(ui),
             },
         });
-        if self.searching || self.connect_rx.is_some() || self.firewall_busy {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(200));
+        self.show_confirm_dialog(ui);
+        let repaint_every = if self.browser.is_some() {
+            std::time::Duration::from_millis(500)
+        } else {
+            std::time::Duration::from_secs(1)
+        };
+        if self.browser.is_some()
+            || self.refresh_rx.is_some()
+            || self.connect_rx.is_some()
+            || self.firewall_busy
+            || (self.phase == Phase::Running && self.adapter.is_some())
+        {
+            ui.ctx().request_repaint_after(repaint_every);
         }
     }
-}
-
-fn device_id_for(data_dir: &Path) -> String {
-    let path = data_dir.join("device_id.txt");
-    if let Ok(text) = std::fs::read_to_string(&path) {
-        let trimmed = text.trim();
-        if Uuid::parse_str(trimmed).is_ok() {
-            return trimmed.to_string();
-        }
-    }
-    let id = Uuid::new_v4().to_string();
-    if std::fs::create_dir_all(data_dir).is_ok() {
-        let _ = std::fs::write(&path, format!("{id}\n"));
-    }
-    id
 }
