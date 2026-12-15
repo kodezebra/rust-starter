@@ -91,6 +91,9 @@ pub struct NotesApp {
     pub(crate) firewall_probe_started: bool,
     pub(crate) firewall_probe: Option<crate::firewall_fix::Probe>,
     pub(crate) firewall_error: Option<String>,
+    /// Developer-only `--showcase`: render the shared-ui showcase screen.
+    pub(crate) showcase: bool,
+    pub(crate) showcase_ui: shared_ui::showcase::Showcase,
 }
 
 impl NotesApp {
@@ -187,6 +190,9 @@ impl NotesApp {
             firewall_probe_started: false,
             firewall_probe: None,
             firewall_error: None,
+            showcase: false,
+            showcase_ui: shared_ui::showcase::Showcase::default()
+                .with_chart_colors(crate::theme::CHART_ORANGE, crate::theme::CHART_GREY),
         };
         // A known role must be fully started before the window opens,
         // so bind/startup failures get a dialog instead of a flash-close.
@@ -247,6 +253,10 @@ impl eframe::App for NotesApp {
         self.tick_background();
         self.poll_connect_outcome();
         self.poll_firewall();
+        if self.showcase {
+            self.show_showcase(ui);
+            return;
+        }
         if self.needs_refresh {
             self.load_notes();
         }

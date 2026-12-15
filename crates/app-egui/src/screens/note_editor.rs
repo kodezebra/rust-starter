@@ -67,7 +67,8 @@ impl NotesApp {
         );
         if !editor.error.is_empty() {
             ui.label(
-                egui::RichText::new(&editor.error).color(egui::Color32::from_rgb(200, 40, 40)),
+                egui::RichText::new(&editor.error)
+                    .color(shared_ui::theme::current(ui.ctx()).danger),
             );
         }
         ui.add_space(12.0);

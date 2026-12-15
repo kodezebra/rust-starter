@@ -1,0 +1,26 @@
+[package]
+name = "shared-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Design tokens, theme, widget primitives, icons, and shell regions shared by egui apps"
+
+[features]
+default = []
+# egui visuals and widget primitives. Off by default so a headless consumer
+# can use the plain-data tokens without compiling a renderer stack.
+widgets = ["dep:egui"]
+# The Lucide icon vocabulary (SVG rasteriser via egui_extras).
+icons = ["widgets", "dep:egui-lucide", "dep:egui_extras"]
+# Shell regions (rail/sidebar/status/workspace). Visual chrome only: no
+# eframe, no run() ownership — the app keeps its own entry point.
+shell = ["widgets", "icons"]
+
+[dependencies]
+egui = { workspace = true, optional = true }
+egui-lucide = { workspace = true, optional = true }
+egui_extras = { workspace = true, optional = true }
+
+[lints]
+workspace = true

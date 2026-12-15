@@ -27,9 +27,21 @@ pub struct Settings {
     pub host_name: String,
     pub last_host_id: Option<String>,
     pub last_base_url: Option<String>,
+    /// Desktop zoom choice, snapped to `theme::ZOOM_STEPS` when read.
+    /// `serde(default)` keeps pre-zoom settings files loading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<f32>,
 }
 
 impl Settings {
+    /// The persisted zoom, snapped to the ladder; desktop default if unset
+    /// or hand-edited out of range.
+    pub fn zoom(&self) -> f32 {
+        self.zoom
+            .map(crate::theme::snap_zoom)
+            .unwrap_or(crate::theme::DESKTOP_ZOOM)
+    }
+
     pub fn path(data_dir: &Path) -> PathBuf {
         data_dir.join("settings.json")
     }
