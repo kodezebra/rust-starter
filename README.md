@@ -4,7 +4,7 @@ A small launcher for LAN desktop products: one host PC owns the database,
 other PCs are thin clients over HTTP. Networking is solved once in a shared
 crate; each product is mostly business logic, database, and screens.
 
-Version `0.3.0` ships a **notes** example end-to-end (create, search, edit,
+Version `0.3.1` ships a **notes** example end-to-end (create, search, edit,
 delete) so every shared pattern is exercised. Clone this repo, strip the
 notes modules (checklist below), and build your product.
 

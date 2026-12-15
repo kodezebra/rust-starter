@@ -13,17 +13,21 @@ impl NotesApp {
         self.poll_discovery();
         lan_net::egui_ui::show_status(ui, &self.connection.clone());
         ui.add_space(10.0);
-        self.show_role_section(ui);
-        ui.add_space(12.0);
-        if self.is_standalone {
-            ui.heading("Standalone");
-            ui.label("All data stays on this computer. Nothing is shared over the network — no firewall prompt, no discovery.");
-            ui.label("Use “Share with other computers” above if that changes.");
-        } else if self.is_host {
-            self.show_host_section(ui);
-        } else {
-            self.show_client_section(ui, true);
-        }
+        // Role controls + host/client sections can exceed short
+        // windows; keep the pairing controls reachable by scrolling.
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            self.show_role_section(ui);
+            ui.add_space(12.0);
+            if self.is_standalone {
+                ui.heading("Standalone");
+                ui.label("All data stays on this computer. Nothing is shared over the network — no firewall prompt, no discovery.");
+                ui.label("Use “Share with other computers” above if that changes.");
+            } else if self.is_host {
+                self.show_host_section(ui);
+            } else {
+                self.show_client_section(ui, true);
+            }
+        });
     }
 
     fn show_host_section(&mut self, ui: &mut egui::Ui) {
