@@ -34,7 +34,7 @@ impl NotesApp {
             let command = linux_fallback_command(backend, self.config.lan.port);
             ui.label("Or copy this into a terminal:");
             ui.monospace(&command);
-            if ui.button("Copy command").clicked() {
+            if shared_ui::components::quiet_compact(ui, "Copy command").clicked() {
                 ui.ctx().copy_text(command);
             }
         }
@@ -44,13 +44,16 @@ impl NotesApp {
                 "This asks for your password once and opens only this app's ports ({} and discovery).",
                 self.config.lan.port
             ));
-            if ui
-                .add_enabled(
-                    !self.firewall_busy,
-                    egui::Button::new("Allow other computers to connect"),
-                )
-                .clicked()
-            {
+            let allow = ui
+                .scope(|ui| {
+                    if self.firewall_busy {
+                        ui.disable();
+                    }
+                    shared_ui::components::primary_button(ui, "Allow other computers to connect")
+                })
+                .inner
+                .clicked();
+            if allow {
                 self.start_firewall_fix();
             }
         }

@@ -31,6 +31,10 @@ pub struct Settings {
     /// `serde(default)` keeps pre-zoom settings files loading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zoom: Option<f32>,
+    /// Appearance choice ("light"/"dark"/"contrast", see
+    /// `shared_ui::theme::Theme`); unknown spellings fall back to Light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
 }
 
 impl Settings {
@@ -40,6 +44,12 @@ impl Settings {
         self.zoom
             .map(crate::theme::snap_zoom)
             .unwrap_or(crate::theme::DESKTOP_ZOOM)
+    }
+
+    /// The persisted appearance, Light for unset/unknown values so a
+    /// hand-edited settings file never stops the app opening.
+    pub fn theme(&self) -> shared_ui::theme::Theme {
+        shared_ui::theme::Theme::parse(self.theme.as_deref().unwrap_or("light"))
     }
 
     pub fn path(data_dir: &Path) -> PathBuf {

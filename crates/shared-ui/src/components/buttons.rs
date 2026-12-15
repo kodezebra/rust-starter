@@ -303,6 +303,72 @@ pub fn icon_button(ui: &mut Ui, icon: crate::icons::Icon, size: f32) -> egui::Re
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// A selectable card with a glyph and a label (appearance switch):
+/// selected = accent wash + 2px ink border, the same "chosen" pair a
+/// navigation row uses, so chosen means one thing app-wide.
+#[cfg(feature = "icons")]
+pub fn choice_card(
+    ui: &mut Ui,
+    icon: crate::icons::Icon,
+    label: &str,
+    selected: bool,
+    width: f32,
+) -> egui::Response {
+    let palette = theme::current(ui.ctx());
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 76.0), egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let fill: Color32 = if selected {
+            palette.accent_soft.into()
+        } else if response.hovered() {
+            palette.surface_alt.into()
+        } else {
+            palette.surface.into()
+        };
+        let border = if selected {
+            Stroke::new(2.0, palette.accent_ink())
+        } else if response.hovered() {
+            Stroke::new(1.0, palette.border_strong)
+        } else {
+            Stroke::new(1.0, palette.border)
+        };
+        let painter = ui.painter();
+        painter.rect(
+            rect,
+            CornerRadius::same(RADII.md as u8),
+            fill,
+            border,
+            egui::StrokeKind::Inside,
+        );
+        let color: Color32 = if selected {
+            palette.accent_ink().into()
+        } else {
+            palette.text.into()
+        };
+        let glyph = 22.0;
+        icon.image(glyph, color).paint_at(
+            ui,
+            egui::Rect::from_center_size(
+                egui::pos2(rect.center().x, rect.min.y + 26.0),
+                egui::Vec2::splat(glyph),
+            ),
+        );
+        let galley = painter.layout_no_wrap(
+            label.to_owned(),
+            egui::FontId::new(TYPE.small, theme::semibold()),
+            color,
+        );
+        painter.galley(
+            egui::pos2(
+                rect.center().x - galley.size().x * 0.5,
+                rect.max.y - 12.0 - galley.size().y,
+            ),
+            galley,
+            color,
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

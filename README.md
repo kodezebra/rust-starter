@@ -28,6 +28,12 @@ manual-IP fallback; discovery is not authorization — pairing is required.
 The host stores only token hashes and can revoke a device instantly.
 Token storage: OS keyring when available, restricted file fallback otherwise.
 
+- **Settings** (sidebar): appearance (Light/Dark/Contrast) and display zoom,
+  remembered between launches. **Your data** exports all notes to a JSON file,
+  imports notes from `exports/notes-import.json` in the data folder (imported
+  notes are created fresh), and — on the host computer — writes a consistent
+  snapshot of the database to `backups/` in the data folder.
+
 - **Host/client, no sync engine (v1).** The host's SQLite database
   (WAL + busy timeout) is the single source of truth. Clients send
   requests; if the host is unreachable the app shows *Disconnected*

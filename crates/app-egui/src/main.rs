@@ -4,6 +4,7 @@ mod adapter;
 mod app;
 mod args;
 mod background;
+mod backup;
 mod components;
 mod diagnostics;
 mod error_dialog;
@@ -108,6 +109,7 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
         .or_else(|| settings.last_base_url.clone())
         .unwrap_or_default();
     let zoom = settings.zoom();
+    let theme = settings.theme();
     let mut app = app::NotesApp::new(
         rt,
         config.clone(),
@@ -140,7 +142,7 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
             options,
             Box::new(
                 move |creation| -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
-                    theme::apply(&creation.egui_ctx, zoom);
+                    theme::apply(&creation.egui_ctx, zoom, theme);
                     Ok(Box::new(app))
                 },
             ),

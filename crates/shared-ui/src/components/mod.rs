@@ -7,7 +7,7 @@
 pub mod buttons;
 pub mod inputs;
 #[cfg(feature = "icons")]
-pub use buttons::icon_button;
+pub use buttons::{choice_card, icon_button};
 pub use buttons::{
     danger_action, danger_button, danger_compact, destructive_action, destructive_button,
     destructive_compact, end, footer, primary_action, primary_button, primary_compact,
