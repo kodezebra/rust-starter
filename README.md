@@ -4,7 +4,7 @@ A small launcher for LAN desktop products: one host PC owns the database,
 other PCs are thin clients over HTTP. Networking is solved once in a shared
 crate; each product is mostly business logic, database, and screens.
 
-Version `0.3.1` ships a **notes** example end-to-end (create, search, edit,
+Version `0.3.2` ships a **notes** example end-to-end (create, search, edit,
 delete) so every shared pattern is exercised. Clone this repo, strip the
 notes modules (checklist below), and build your product.
 
@@ -65,9 +65,12 @@ Standalone role: app-egui + app-core only, no server at all.
   flash-and-close. `notes-starter --check` runs support diagnostics
   (data-dir writable, host port bind, saved-host reachability).
 - **Firewall:** if Windows asks to allow the app, choose **Private**
-  networks only. If another PC can't find this host, check both are on
-  the same LAN, the network profile is Private, and re-check in the
-  host's Network screen (it shows this computer's `IP:8787` address).
+  networks only. On Windows, the picker and Network screens include a
+  “Windows network” check: it detects a Public-classified network
+  and/or missing firewall rules and offers a one-click fix (one UAC
+  prompt; falls back to showing the exact `netsh` commands). Apart
+  from that, check both PCs are on the same LAN; the host's Network
+  screen shows this computer's `IP:8787` address for manual pairing.
 
 ## Crates
 

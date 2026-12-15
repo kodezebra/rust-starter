@@ -2,3 +2,4 @@ pub mod network_screen;
 pub mod note_editor;
 pub mod notes_screen;
 pub mod role_picker;
+pub mod windows_network;

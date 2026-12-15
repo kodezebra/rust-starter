@@ -47,6 +47,8 @@ impl NotesApp {
             ui.label("Another computer is the host. Find it below and pair once — after that this app reconnects by itself.");
             self.show_client_section(ui, false);
         });
+        #[cfg(windows)]
+        self.show_windows_network_section(ui);
         });
     }
 

@@ -17,6 +17,8 @@ impl NotesApp {
         // windows; keep the pairing controls reachable by scrolling.
         egui::ScrollArea::vertical().show(ui, |ui| {
             self.show_role_section(ui);
+            #[cfg(windows)]
+            self.show_windows_network_section(ui);
             ui.add_space(12.0);
             if self.is_standalone {
                 ui.heading("Standalone");
