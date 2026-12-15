@@ -6,6 +6,7 @@ mod args;
 mod components;
 mod diagnostics;
 mod error_dialog;
+mod firewall_fix;
 mod logging;
 mod screens;
 mod settings;

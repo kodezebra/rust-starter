@@ -65,6 +65,11 @@ pub struct NotesApp {
     pub(crate) host_pairing: Option<PairStartInfo>,
     pub(crate) connect_started: bool,
     pub(crate) connect_rx: Option<mpsc::Receiver<ConnectOutcome>>,
+    pub(crate) firewall_rx: Option<mpsc::Receiver<crate::firewall_fix::ProbeOutcome>>,
+    pub(crate) firewall_busy: bool,
+    pub(crate) firewall_probe_started: bool,
+    pub(crate) firewall_probe: Option<crate::firewall_fix::Probe>,
+    pub(crate) firewall_error: Option<String>,
 }
 
 impl NotesApp {
@@ -146,6 +151,11 @@ impl NotesApp {
             host_pairing: None,
             connect_started: false,
             connect_rx: None,
+            firewall_rx: None,
+            firewall_busy: false,
+            firewall_probe_started: false,
+            firewall_probe: None,
+            firewall_error: None,
         };
         // A known role must be fully started before the window opens,
         // so bind/startup failures get a dialog instead of a flash-close.
@@ -226,6 +236,7 @@ impl eframe::App for NotesApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_discovery();
         self.poll_connect_outcome();
+        self.poll_firewall();
         if self.needs_refresh {
             self.load_notes();
         }
@@ -247,7 +258,7 @@ impl eframe::App for NotesApp {
                 Screen::Network => self.show_network(ui),
             },
         });
-        if self.searching || self.connect_rx.is_some() {
+        if self.searching || self.connect_rx.is_some() || self.firewall_busy {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(200));
         }
