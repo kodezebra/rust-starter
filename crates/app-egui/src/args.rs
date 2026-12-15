@@ -15,19 +15,7 @@ impl RendererChoice {
             other => bail!("--renderer must be glow or wgpu, got {other}"),
         }
     }
-
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Glow => "glow",
-            Self::Wgpu => "wgpu",
-        }
-    }
 }
-
-/// Exit code a `--ui-child` process uses for renderer-init failures,
-/// signalling the Windows supervisor to try the other renderer.
-pub const RENDERER_EXIT_CODE: i32 = 42;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -47,11 +35,8 @@ pub struct Args {
     pub check: bool,
     /// Developer/support mode: run the host server without a window.
     pub serve_only: bool,
-    /// Support override; normal launches go through the Windows
-    /// renderer supervisor (glow first, wgpu fallback).
+    /// Support override; default is wgpu on Windows, glow elsewhere.
     pub renderer: Option<RendererChoice>,
-    /// Set only by the supervisor when it spawns a UI child process.
-    pub ui_child: Option<RendererChoice>,
 }
 
 /// Hand-rolled on purpose: a handful of flags do not justify a CLI framework.
@@ -79,7 +64,6 @@ pub fn parse() -> Result<Args> {
             "--check" => args.check = true,
             "--serve-only" => args.serve_only = true,
             "--renderer" => args.renderer = Some(RendererChoice::parse(&value("--renderer")?)?),
-            "--ui-child" => args.ui_child = Some(RendererChoice::parse(&value("--ui-child")?)?),
             "-h" | "--help" => {
                 println!("Usage: notes-starter [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check] [--serve-only] [--renderer glow|wgpu]");
                 println!("End users need no flags: the first-run picker sets everything up.");
