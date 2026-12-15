@@ -28,6 +28,10 @@ pub struct Showcase {
     trend_idx: usize,
     chart_orange: Rgb,
     chart_grey: Rgb,
+    draft_name: String,
+    draft_secret: String,
+    draft_amount: String,
+    draft_notes: String,
 }
 
 impl Default for Showcase {
@@ -40,6 +44,10 @@ impl Default for Showcase {
             trend_idx: 0,
             chart_orange: Rgb::hex(0xEA7B32),
             chart_grey: Rgb::hex(0xA8_A2_9E),
+            draft_name: String::new(),
+            draft_secret: String::new(),
+            draft_amount: String::new(),
+            draft_notes: String::new(),
         }
     }
 }
@@ -214,29 +222,80 @@ impl Showcase {
             ui.label(ui_kit::semibold("Components").size(TYPE.body));
             ui_kit::caption(
                 ui,
-                "Buttons, badge, search and states — presentation only, no domain logic.",
+                "Button tiers and fields, POS/Clinic style — presentation only, no domain logic.",
             );
             ui.add_space(SPACING.md);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let _ = ui_kit::primary_button(ui, "Primary action");
                 let _ = ui_kit::secondary_button(ui, "Secondary");
-                let _ = ui_kit::destructive_button(ui, "Delete");
-                if ui.button("Click me").clicked() {
-                    self.clicks += 1;
-                }
-                ui.label(format!("Clicked {} times", self.clicks));
+                let _ = ui_kit::quiet_button(ui, "Quiet");
+                let _ = ui_kit::danger_button(ui, "Waive");
+            });
+            ui.add_space(SPACING.sm);
+            ui.horizontal_wrapped(|ui| {
                 ui_kit::badge(ui, "Completed", palette.success);
                 ui_kit::badge(ui, "Pending", palette.warning);
                 ui_kit::badge(ui, "Failed", palette.danger);
             });
+            ui.add_space(SPACING.sm);
+            ui.horizontal_wrapped(|ui| {
+                let _ = ui_kit::primary_compact(ui, "Primary compact");
+                let _ = ui_kit::secondary_compact(ui, "Secondary compact");
+                let _ = ui_kit::quiet_compact(ui, "Quiet compact");
+            });
+            ui.add_space(SPACING.sm);
+            ui.horizontal_wrapped(|ui| {
+                let _ = ui_kit::destructive_compact(ui, "Delete");
+                if ui_kit::quiet_compact(ui, "Click me").clicked() {
+                    self.clicks += 1;
+                }
+                ui.label(format!("Clicked {} times", self.clicks));
+            });
             ui.add_space(SPACING.md);
-            ui.horizontal(|ui| {
-                ui_kit::search_field_sized(ui, &mut self.search, "Search…", 240.0, 40.0);
+            ui.horizontal_wrapped(|ui| {
+                ui_kit::search_field_sized(ui, &mut self.search, "Search\u{2026}", 240.0, 40.0);
                 if ui_kit::icon_button(ui, Icon::PLUS, 40.0).clicked() {
                     self.clicks += 1;
                 }
-                ui_kit::caption(ui, "Search shares this state with the table above.");
             });
+            ui_kit::caption(ui, "Search shares this state with the table above.");
+            ui.add_space(SPACING.md);
+            ui.horizontal_wrapped(|ui| {
+                ui.vertical(|ui| {
+                    ui_kit::unit_input(
+                        ui,
+                        "Name",
+                        &mut self.draft_name,
+                        "Ada Lovelace",
+                        "",
+                        None,
+                        190.0,
+                    );
+                    ui.add_space(SPACING.sm);
+                    ui_kit::field_label(ui, "Secret");
+                    ui_kit::secret_field(ui, &mut self.draft_secret, "PIN", 190.0);
+                });
+                ui.add_space(SPACING.lg);
+                ui.vertical(|ui| {
+                    let warning = (!self.draft_amount.is_empty()
+                        && self.draft_amount.chars().any(|c| c.is_alphabetic()))
+                    .then_some("Digits only");
+                    ui_kit::unit_input(
+                        ui,
+                        "Amount",
+                        &mut self.draft_amount,
+                        "0",
+                        "UGX",
+                        warning,
+                        190.0,
+                    );
+                    ui.add_space(SPACING.sm);
+                    ui_kit::prefixed_field(ui, &mut self.draft_amount, "UGX", "0", 190.0);
+                });
+            });
+            ui.add_space(SPACING.md);
+            ui_kit::field_label(ui, "Notes");
+            ui_kit::text_area(ui, &mut self.draft_notes, "Write here\u{2026}", 72.0);
             ui.add_space(SPACING.md);
             ui.horizontal(|ui| {
                 ui_kit::field_label(ui, "Field");
@@ -244,6 +303,16 @@ impl Showcase {
                 ui.label(ui_kit::semibold("Semibold").size(TYPE.body));
                 ui.label(ui_kit::medium("Medium").size(TYPE.body));
             });
+            let mut saved = false;
+            ui_kit::footer(ui, |ui| {
+                if ui_kit::primary_button(ui, "Save changes").clicked() {
+                    saved = true;
+                }
+                let _ = ui_kit::secondary_button(ui, "Cancel");
+            });
+            if saved {
+                self.clicks += 1;
+            }
         });
     }
 }

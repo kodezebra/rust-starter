@@ -8,7 +8,7 @@ impl NotesApp {
         if self.adapter.is_none() {
             ui.heading("Not connected");
             ui.label("Choose the host computer to start pairing.");
-            if ui.button("Open Network").clicked() {
+            if shared_ui::components::primary_button(ui, "Open Network").clicked() {
                 self.screen = Screen::Network;
             }
             return;
@@ -16,18 +16,21 @@ impl NotesApp {
 
         let mut refresh = false;
         ui.horizontal(|ui| {
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .desired_width(280.0)
-                    .hint_text("Search title or body…"),
+            let response = shared_ui::components::text_field(
+                ui,
+                &mut self.search,
+                "Search title or body…",
+                280.0,
             );
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 refresh = true;
             }
-            if ui.button("Search").clicked() || ui.button("Refresh").clicked() {
+            if shared_ui::components::secondary_button(ui, "Search").clicked()
+                || shared_ui::components::quiet_button(ui, "Refresh").clicked()
+            {
                 refresh = true;
             }
-            if ui.button("New note").clicked() {
+            if shared_ui::components::primary_button(ui, "New note").clicked() {
                 self.editor = Some(EditorState::new());
                 self.delete_confirm = None;
             }
@@ -78,22 +81,22 @@ impl NotesApp {
         if self.delete_confirm == Some(id) {
             ui.horizontal(|ui| {
                 ui.label("Delete this note?");
-                if ui.button("Yes, delete").clicked() {
+                if shared_ui::components::destructive_compact(ui, "Yes, delete").clicked() {
                     self.delete_note(id);
                 }
-                if ui.button("Cancel").clicked() {
+                if shared_ui::components::quiet_compact(ui, "Cancel").clicked() {
                     self.delete_confirm = None;
                 }
             });
         } else {
             ui.horizontal(|ui| {
-                if ui.button("Edit").clicked() {
+                if shared_ui::components::secondary_compact(ui, "Edit").clicked() {
                     if let Some(note) = self.notes.iter().find(|n| n.id == id).cloned() {
                         self.editor = Some(EditorState::from_note(&note));
                         self.delete_confirm = None;
                     }
                 }
-                if ui.button("Delete").clicked() {
+                if shared_ui::components::danger_compact(ui, "Delete").clicked() {
                     self.delete_confirm = Some(id);
                 }
             });

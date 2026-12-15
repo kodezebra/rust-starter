@@ -50,33 +50,27 @@ impl NotesApp {
             "New note"
         });
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.label("Title");
-            ui.add(
-                egui::TextEdit::singleline(&mut editor.title)
-                    .desired_width(360.0)
-                    .hint_text("Note title"),
-            );
-        });
-        ui.add_space(8.0);
-        ui.add(
-            egui::TextEdit::multiline(&mut editor.body)
-                .desired_rows(6)
-                .desired_width(f32::INFINITY)
-                .hint_text("Write here…"),
+        shared_ui::components::unit_input(
+            ui,
+            "Title",
+            &mut editor.title,
+            "Note title",
+            "",
+            None,
+            360.0,
         );
-        if !editor.error.is_empty() {
-            ui.label(
-                egui::RichText::new(&editor.error)
-                    .color(shared_ui::theme::current(ui.ctx()).danger),
-            );
-        }
-        ui.add_space(12.0);
+        ui.add_space(8.0);
+        shared_ui::components::field_label(ui, "Body");
+        shared_ui::components::text_area(ui, &mut editor.body, "Write here…", 140.0);
+        shared_ui::components::inline_error(
+            ui,
+            (!editor.error.is_empty()).then_some(editor.error.as_str()),
+        );
         let mut save = false;
         let mut cancel = false;
-        ui.horizontal(|ui| {
-            save = ui.button("Save").clicked();
-            cancel = ui.button("Cancel").clicked();
+        shared_ui::components::footer(ui, |ui| {
+            save = shared_ui::components::primary_button(ui, "Save").clicked();
+            cancel = shared_ui::components::secondary_button(ui, "Cancel").clicked();
         });
         if cancel {
             self.editor = None;

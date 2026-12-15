@@ -5,12 +5,16 @@
 //! they return normal egui responses and the caller owns the domain rule.
 
 pub mod buttons;
+pub mod inputs;
 #[cfg(feature = "icons")]
 pub use buttons::icon_button;
 pub use buttons::{
-    destructive_button, primary_action, primary_button, primary_sized, secondary_action,
-    secondary_button,
+    danger_action, danger_button, danger_compact, destructive_action, destructive_button,
+    destructive_compact, end, footer, primary_action, primary_button, primary_compact,
+    primary_sized, quiet_action, quiet_button, quiet_compact, secondary_action, secondary_button,
+    secondary_compact, secondary_sized,
 };
+pub use inputs::{inline_error, prefixed_field, secret_field, text_area, text_field, unit_input};
 
 use crate::theme;
 use crate::tokens::{Rgb, RADII, SPACING, TYPE};
@@ -218,8 +222,20 @@ pub fn badge(ui: &mut Ui, text: &str, color: Rgb) {
         fonts.row_height(&FontId::new(TYPE.small, egui::FontFamily::Proportional))
     });
     let height = row + f32::from(PAD_Y) * 2.0 + 1.0;
+    // Measured floor: in a wrapping row a squeezed badge otherwise stacks
+    // its label one glyph per line instead of dropping whole (clinic lesson).
+    let text_w = ui
+        .painter()
+        .layout_no_wrap(
+            text.to_owned(),
+            FontId::new(TYPE.small, egui::FontFamily::Proportional),
+            foreground,
+        )
+        .size()
+        .x;
     ui.scope(|ui| {
         ui.set_height(height);
+        ui.set_min_width(text_w + f32::from(PAD_X) * 2.0);
         egui::Frame::NONE
             .fill(background)
             .corner_radius(CornerRadius::same(u8::MAX))
