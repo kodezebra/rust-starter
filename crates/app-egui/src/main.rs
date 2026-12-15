@@ -127,11 +127,23 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
     } else {
         ([880.0, 620.0], [640.0, 440.0])
     };
+    // Runtime window icon (titlebar/alt-tab) from the bundled PNG — the
+    // Stride-proven path. The EXE resource icon (Explorer/shortcuts/pinned)
+    // is embedded separately by build.rs on Windows.
+    let viewport = egui::ViewportBuilder::default()
+        .with_inner_size(inner)
+        .with_min_inner_size(min);
+    let viewport =
+        match eframe::icon_data::from_png_bytes(include_bytes!("../assets/notes-starter.png")) {
+            Ok(icon) => viewport.with_icon(icon),
+            Err(e) => {
+                tracing::warn!("bundled app icon failed to load: {e}");
+                viewport
+            }
+        };
     let options = eframe::NativeOptions {
         renderer: renderer_for(args),
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size(inner)
-            .with_min_inner_size(min),
+        viewport,
         ..Default::default()
     };
     // Renderer setup panics in backend internals must surface as a
@@ -197,4 +209,13 @@ fn data_dir_hint() -> PathBuf {
         }
     }
     app_core::config::default_data_dir()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bundled_png_is_a_valid_window_icon() {
+        let png: &[u8] = include_bytes!("../assets/notes-starter.png");
+        assert!(eframe::icon_data::from_png_bytes(png).is_ok());
+    }
 }

@@ -60,21 +60,39 @@ jobs:
           cp target/release/notes-starter dist/
           cp README.md LICENSE dist/
           cp packaging/notes-starter.desktop dist/
+          mkdir -p dist/icons/hicolor/48x48/apps dist/icons/hicolor/256x256/apps
+          cp packaging/icons/hicolor/48x48/apps/notes-starter.png dist/icons/hicolor/48x48/apps/
+          cp packaging/icons/hicolor/256x256/apps/notes-starter.png dist/icons/hicolor/256x256/apps/
           FILE="notes-starter-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
           tar -czf "$FILE" -C dist .
           echo "file=$FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Install Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) {
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc -or -not (Test-Path $iscc)) {
+            throw "Inno Setup compiler not found after choco install"
+          }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Package (Windows)
         id: package-windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target\release\notes-starter.exe dist\
-          Copy-Item README.md, LICENSE dist\
-          $file = "notes-starter-$env:GITHUB_REF_NAME-windows-x86_64.zip"
-          Compress-Archive -Path dist\* -DestinationPath $file
-          "file=$file" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          # staging + installer are produced by the reusable local script
+          pwsh scripts/build-windows-installer.ps1 -Version $env:GITHUB_REF_NAME -SkipBuild
+          $zip = "notes-starter-$env:GITHUB_REF_NAME-windows-x86_64.zip"
+          Compress-Archive -Path dist\windows\* -DestinationPath $zip
+          $setup = (Get-ChildItem dist\*-windows-setup.exe | Select-Object -First 1).Name
+          "file=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "setup=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
@@ -87,7 +105,9 @@ jobs:
         if: runner.os == 'Windows'
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ steps.package-windows.outputs.file }}
+          path: |
+            ${{ steps.package-windows.outputs.file }}
+            dist/${{ steps.package-windows.outputs.setup }}
           if-no-files-found: error
 
   release:
@@ -110,16 +130,21 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           body: |
-            Download the archive for your OS, unzip, and run `notes-starter`
-            (Windows: `notes-starter.exe`). First launch asks whether this
-            computer is the host, a client, or standalone — no flags needed.
+            **Windows:** download the `-windows-setup.exe` installer (recommended).
+            It installs per-user without admin rights, adds Start menu shortcuts
+            and an optional desktop shortcut, and registers an uninstaller.
+            The `-windows-x86_64.zip` remains as a portable fallback: unzip and
+            run `notes-starter.exe`.
 
-            Windows: allow the app through the firewall on **Private**
-            networks only. Unsigned builds may trigger SmartScreen:
-            "More info" → "Run anyway".
+            First launch asks whether this computer is the host, a client, or
+            standalone — no flags needed. If sharing with other computers,
+            allow the app through the firewall on **Private** networks only.
+            Unsigned builds may trigger SmartScreen: "More info" → "Run anyway".
 
-            Linux: copy the binary onto your PATH and the `.desktop`
-            file to `~/.local/share/applications/`.
+            **Linux:** unpack the archive, put `notes-starter` on your PATH, and
+            copy the `.desktop` file plus the `icons/hicolor/.../notes-starter.png`
+            files into `~/.local/share/applications/` and
+            `~/.local/share/icons/hicolor/` respectively.
           generate_release_notes: true
           files: |
             dist/**/*
