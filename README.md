@@ -4,7 +4,7 @@ A small launcher for LAN desktop products: one host PC owns the database,
 other PCs are thin clients over HTTP. Networking is solved once in a shared
 crate; each product is mostly business logic, database, and screens.
 
-Version `0.3.3` ships a **notes** example end-to-end (create, search, edit,
+Version `0.3.4` ships a **notes** example end-to-end (create, search, edit,
 delete) so every shared pattern is exercised. Clone this repo, strip the
 notes modules (checklist below), and build your product.
 
@@ -133,9 +133,20 @@ release (below). Unsigned builds may trigger SmartScreen
 Pushing a semver tag (`0.2.0`, `0.3.0`, …) on `main` runs
 `.github/workflows/release.yml`: it builds Linux (ubuntu-22.04) and
 Windows (MSVC) release binaries, audits Windows DLL dependencies, and
-attaches a `.tar.gz` / `.zip` (plus `SHA256SUMS.txt`) to a GitHub Release.
-Users just download, unzip, and run — no Rust required. CI
-(`ci.yml`) runs fmt/clippy/tests on Linux + Windows for every push/PR,
+attaches archives **and a Windows installer** (plus `SHA256SUMS.txt`) to
+a GitHub Release.
+
+- **Windows (recommended):** `notes-starter-<version>-windows-setup.exe`
+  (Inno Setup 6). Per-user install — no admin rights — with Start menu
+  shortcuts, an optional desktop shortcut (checked by default), a branded
+  uninstaller, and a branded EXE/shortcut icon. Build it locally with
+  `pwsh scripts/build-windows-installer.ps1 -Version 0.3.4` (needs
+  `choco install innosetup -y`). The plain `.zip` remains as a portable
+  fallback. Unsigned builds still show SmartScreen on first run.
+- **Linux:** `.tar.gz` with the binary, a `.desktop` file that uses the
+  bundled `notes-starter` icon, and hicolor PNGs for 48px/256px.
+
+CI (`ci.yml`) runs fmt/clippy/tests on Linux + Windows for every push/PR,
 including a Windows launch-and-health smoke test.
 
 ## Verify
