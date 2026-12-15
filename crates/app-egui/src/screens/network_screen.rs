@@ -2,15 +2,11 @@ use crate::adapter::NotesAdapter;
 use crate::app::{NotesApp, Phase, Screen};
 use crate::components::{empty_hint, label_row};
 use crate::settings::Role;
-use lan_net::discovery::{self, DiscoveredHost};
 use lan_net::protocol::PROTOCOL_VERSION;
 use lan_net::{ConnectionState, LanClient, NetError};
-use std::sync::mpsc;
-use std::time::Duration;
 
 impl NotesApp {
     pub fn show_network(&mut self, ui: &mut egui::Ui) {
-        self.poll_discovery();
         lan_net::egui_ui::show_status(ui, &self.connection.clone());
         ui.add_space(10.0);
         // Role controls + host/client sections can exceed short
@@ -85,6 +81,7 @@ impl NotesApp {
     }
 
     pub(crate) fn show_client_section(&mut self, ui: &mut egui::Ui, include_name: bool) {
+        self.ensure_browsing();
         ui.heading("Find the host computer");
         ui.label("Discovery needs both computers on the same private LAN. Manual address works when mDNS is unavailable.");
         ui.add_space(8.0);
@@ -92,14 +89,14 @@ impl NotesApp {
             label_row(ui, "This computer's name", &mut self.device_name);
             ui.add_space(8.0);
         }
-        if ui.button("Look for computers…").clicked() && !self.searching {
-            self.start_discovery();
+        if ui.button("Search again").clicked() {
+            self.restart_browsing();
         }
-        if self.searching {
-            ui.label("Looking for other computers…");
-        }
-        if self.hosts.is_empty() && !self.searching {
-            empty_hint(ui, "No computers found yet.");
+        if self.hosts.is_empty() {
+            empty_hint(
+                ui,
+                "Looking for other computers… (the list updates automatically)",
+            );
         }
         let hosts = self.hosts.clone();
         for host in &hosts {
@@ -141,37 +138,6 @@ impl NotesApp {
         };
         self.status =
             format!("Selected {host_name}. Enter the pairing code if needed, then Connect.");
-    }
-
-    fn start_discovery(&mut self) {
-        let config = self.config.lan.clone();
-        let (tx, rx) = mpsc::channel::<Vec<DiscoveredHost>>();
-        std::thread::spawn(move || {
-            let found = discovery::discover(&config, Duration::from_secs(3)).unwrap_or_default();
-            let _ = tx.send(found);
-        });
-        self.search_rx = Some(rx);
-        self.searching = true;
-        self.status = "Looking for other computers…".into();
-    }
-
-    pub(crate) fn poll_discovery(&mut self) {
-        let Some(rx) = &self.search_rx else {
-            return;
-        };
-        match rx.try_recv() {
-            Ok(hosts) => {
-                self.hosts = hosts;
-                self.searching = false;
-                self.search_rx = None;
-                self.status = format!("Found {} computer(s).", self.hosts.len());
-            }
-            Err(mpsc::TryRecvError::Empty) => {}
-            Err(mpsc::TryRecvError::Disconnected) => {
-                self.searching = false;
-                self.search_rx = None;
-            }
-        }
     }
 
     fn connect_to_selected(&mut self) {
@@ -285,7 +251,9 @@ impl NotesApp {
             self.settings.last_base_url = Some(self.selected_base_url.clone());
         }
         self.save_settings();
-        self.connect_started = true;
+        self.connect_failures = 0;
+        self.next_connect_retry = None;
+        self.last_contact_at = Some(std::time::Instant::now());
         self.phase = Phase::Running;
         self.status = format!("Connected to {host_name}.");
         self.needs_refresh = true;

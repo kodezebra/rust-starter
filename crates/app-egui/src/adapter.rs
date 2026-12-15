@@ -8,6 +8,7 @@ use lan_net::LanClient;
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
+#[derive(Clone)]
 pub enum NotesAdapter {
     Local(NotesService),
     Remote(LanClient),

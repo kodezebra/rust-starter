@@ -87,7 +87,7 @@ async fn pair_complete<S: LanState>(
     State(state): State<S>,
     Json(request): Json<PairRequest>,
 ) -> std::result::Result<Json<PairResponse>, ApiError> {
-    let device_name = request.device_name.trim();
+    let device_name = crate::pairing::sanitize_device_name(&request.device_name);
     if device_name.is_empty() || device_name.chars().count() > 64 {
         return Err(error(
             StatusCode::BAD_REQUEST,
@@ -107,7 +107,7 @@ async fn pair_complete<S: LanState>(
         registry::register_device(
             &db,
             request.device_id.trim(),
-            device_name,
+            &device_name,
             &hash_token(&token),
             &Utc::now().to_rfc3339(),
         )

@@ -3,6 +3,7 @@
 mod adapter;
 mod app;
 mod args;
+mod background;
 mod components;
 mod diagnostics;
 mod error_dialog;
