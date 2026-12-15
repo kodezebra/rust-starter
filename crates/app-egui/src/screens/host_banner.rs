@@ -1,4 +1,4 @@
-use crate::app::{ConfirmAction, NotesApp, Phase, Screen};
+use crate::app::{ConfirmAction, NotesApp, Phase};
 use std::time::Instant;
 
 fn format_ago(at: Instant) -> String {
@@ -34,7 +34,7 @@ impl NotesApp {
                             .strong(),
                     );
                     ui.label(format!("Other computers can connect at {address}"));
-                    if ui.small_button("Copy address").clicked() {
+                    if shared_ui::components::quiet_compact(ui, "Copy address").clicked() {
                         ui.ctx().copy_text(format!("http://{address}"));
                     }
                 });
@@ -56,7 +56,7 @@ impl NotesApp {
                         .color(shared_ui::theme::current(ui.ctx()).warning)
                         .strong(),
                     );
-                    if ui.button("Retry").clicked() {
+                    if shared_ui::components::secondary_compact(ui, "Retry").clicked() {
                         self.connect_failures = 0;
                         self.next_connect_retry = None;
                         self.ensure_browsing();
@@ -98,13 +98,12 @@ impl NotesApp {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ui.ctx(), |ui| {
                 ui.label(text);
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Keep sharing").clicked() {
-                        keep = true;
-                    }
-                    if ui.button(stop_label).clicked() {
+                shared_ui::components::footer(ui, |ui| {
+                    if shared_ui::components::destructive_button(ui, stop_label).clicked() {
                         stop = true;
+                    }
+                    if shared_ui::components::secondary_button(ui, "Keep sharing").clicked() {
+                        keep = true;
                     }
                 });
             });
@@ -128,41 +127,5 @@ impl NotesApp {
                 ConfirmAction::Picker => self.back_to_picker(),
             }
         }
-    }
-}
-
-impl NotesApp {
-    fn role_badge(&self) -> &'static str {
-        match self.phase {
-            Phase::Picker => "[Setup]",
-            Phase::Running if self.is_standalone => "[Standalone]",
-            Phase::Running if self.is_host => "[Host]",
-            Phase::Running => "[Client]",
-        }
-    }
-
-    pub(crate) fn show_tabs(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.heading(&self.config.lan.display_name);
-            ui.label(self.role_badge());
-            ui.label(
-                egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
-                    .small()
-                    .weak(),
-            );
-            ui.add_space(16.0);
-            if ui
-                .selectable_label(self.screen == Screen::Notes, "Notes")
-                .clicked()
-            {
-                self.screen = Screen::Notes;
-            }
-            if ui
-                .selectable_label(self.screen == Screen::Network, "Network")
-                .clicked()
-            {
-                self.screen = Screen::Network;
-            }
-        });
     }
 }

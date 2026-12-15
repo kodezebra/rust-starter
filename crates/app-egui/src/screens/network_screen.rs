@@ -34,7 +34,7 @@ impl NotesApp {
         ui.heading("Host");
         ui.label("This computer owns the database. Other computers connect to it.");
         ui.add_space(8.0);
-        if ui.button("Allow a new computer").clicked() {
+        if shared_ui::components::primary_button(ui, "Allow a new computer").clicked() {
             if let Some(pairing) = &self.pairing {
                 let info = pairing.start();
                 self.status = "Pairing code created. It expires soon.".into();
@@ -67,7 +67,7 @@ impl NotesApp {
                 ui.label(&device.name);
                 if device.revoked {
                     ui.label("revoked");
-                } else if ui.button("Revoke").clicked() {
+                } else if shared_ui::components::danger_compact(ui, "Revoke").clicked() {
                     let conn = db.lock().expect("db lock poisoned");
                     let _ = lan_net::registry::revoke_device(
                         &conn,
@@ -89,7 +89,7 @@ impl NotesApp {
             label_row(ui, "This computer's name", &mut self.device_name);
             ui.add_space(8.0);
         }
-        if ui.button("Search again").clicked() {
+        if shared_ui::components::secondary_button(ui, "Search again").clicked() {
             self.restart_browsing();
         }
         if self.hosts.is_empty() {
@@ -107,7 +107,7 @@ impl NotesApp {
         ui.add_space(12.0);
         ui.heading("Or enter the host address");
         label_row(ui, "Address", &mut self.manual_url);
-        if ui.button("Use this address").clicked() {
+        if shared_ui::components::secondary_button(ui, "Use this address").clicked() {
             match LanClient::new(self.manual_url.clone()) {
                 Ok(client) => {
                     let base = client.base_url().to_string();
@@ -124,7 +124,7 @@ impl NotesApp {
         if self.pair_code.len() > 6 {
             self.pair_code.truncate(6);
         }
-        if ui.button("Connect").clicked() {
+        if shared_ui::components::primary_button(ui, "Connect").clicked() {
             self.connect_to_selected();
         }
     }

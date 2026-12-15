@@ -94,6 +94,8 @@ pub struct NotesApp {
     /// Developer-only `--showcase`: render the shared-ui showcase screen.
     pub(crate) showcase: bool,
     pub(crate) showcase_ui: shared_ui::showcase::Showcase,
+    /// Session-only (not persisted): sidebar collapsed by the user.
+    pub(crate) sidebar_open: bool,
 }
 
 impl NotesApp {
@@ -193,6 +195,7 @@ impl NotesApp {
             showcase: false,
             showcase_ui: shared_ui::showcase::Showcase::default()
                 .with_chart_colors(crate::theme::CHART_ORANGE, crate::theme::CHART_GREY),
+            sidebar_open: true,
         };
         // A known role must be fully started before the window opens,
         // so bind/startup failures get a dialog instead of a flash-close.
@@ -260,25 +263,13 @@ impl eframe::App for NotesApp {
         if self.needs_refresh {
             self.load_notes();
         }
-        if self.phase == Phase::Running {
-            egui::Panel::top("top_bar").show(ui, |ui| {
-                self.show_tabs(ui);
-            });
-            self.show_banner(ui);
-        }
-        egui::Panel::bottom("status_bar").show(ui, |ui| {
-            ui.label(&self.status);
-        });
-        egui::CentralPanel::default().show(ui, |ui| match self.phase {
-            Phase::Picker => self.show_picker(ui),
-            Phase::Running if self.screen == Screen::Notes && self.editor.is_some() => {
-                self.show_editor(ui)
+        match self.phase {
+            // Picker has no chrome: just the workspace inset.
+            Phase::Picker => {
+                shared_ui::shell::workspace(ui, |ui| self.show_picker(ui));
             }
-            Phase::Running => match self.screen {
-                Screen::Notes => self.show_notes(ui),
-                Screen::Network => self.show_network(ui),
-            },
-        });
+            Phase::Running => self.show_shell(ui),
+        }
         self.show_confirm_dialog(ui);
         let repaint_every = if self.browser.is_some() {
             std::time::Duration::from_millis(500)

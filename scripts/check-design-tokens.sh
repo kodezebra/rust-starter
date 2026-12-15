@@ -31,11 +31,11 @@ if grep -REn --include='*.rs' 'Modal::new[(]' "$src"; then
     fail 'bare Modal::new in a product screen (use the shared modal helper)'
 fi
 
-# Migrated screens use the shared button/input vocabulary (clinic/POS
-# tiers), never bare egui::Button/TextEdit. Extend this list as each
-# screen migrates; unmigrated screens are explicitly not covered yet.
-for migrated in notes_screen.rs note_editor.rs; do
-    if grep -REn 'ui\.button[(]|TextEdit::(singleline|multiline)[(]' "$src/screens/$migrated"; then
+# All screens use the shared button/input vocabulary (clinic/POS tiers),
+# never bare egui buttons/TextEdits. The showcase screen is a delegate
+# with no widgets of its own.
+for migrated in app_shell.rs host_banner.rs linux_network.rs network_screen.rs note_editor.rs notes_screen.rs role_picker.rs windows_network.rs; do
+    if grep -REn 'ui\.(button|small_button)[(]|add_enabled|Button::new|TextEdit::(singleline|multiline)[(]' "$src/screens/$migrated"; then
         fail "bare button/TextEdit in migrated screen $migrated (use shared-ui components)"
     fi
 done

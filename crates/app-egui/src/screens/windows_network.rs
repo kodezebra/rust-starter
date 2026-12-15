@@ -49,7 +49,7 @@ impl NotesApp {
             let command = fallback_command(&exe, self.config.lan.port);
             ui.label("Or copy this into an administrator terminal:");
             ui.monospace(&command);
-            if ui.button("Copy command").clicked() {
+            if shared_ui::components::quiet_compact(ui, "Copy command").clicked() {
                 ui.ctx().copy_text(command);
             }
         }
@@ -67,14 +67,22 @@ impl NotesApp {
                     (false, true) => "Allow through Windows Firewall…",
                     (false, false) => unreachable!(),
                 };
-                if ui
-                    .add_enabled(!self.firewall_busy, egui::Button::new(label))
-                    .clicked()
-                {
+                let fix = ui
+                    .scope(|ui| {
+                        if self.firewall_busy {
+                            ui.disable();
+                        }
+                        shared_ui::components::primary_button(ui, label)
+                    })
+                    .inner
+                    .clicked();
+                if fix {
                     self.start_firewall_fix();
                 }
             }
-            if needs_private && ui.button("Open network settings").clicked() {
+            if needs_private
+                && shared_ui::components::quiet_button(ui, "Open network settings").clicked()
+            {
                 let _ = std::process::Command::new("explorer")
                     .arg("ms-settings:network-wifi")
                     .spawn();

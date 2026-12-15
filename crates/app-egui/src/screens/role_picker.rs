@@ -20,30 +20,41 @@ impl NotesApp {
         label_row(ui, "Name of this computer", &mut self.device_name);
         ui.add_space(14.0);
 
-        ui.group(|ui| {
-            ui.heading("Host computer");
+        shared_ui::components::card(ui, |ui| {
+            ui.label(
+                shared_ui::components::semibold("Host computer")
+                    .size(shared_ui::tokens::TYPE.heading),
+            );
             ui.label(
                 "This computer keeps the data and shares it with other computers on the network.",
             );
-            if ui.button("Use as host").clicked() {
+            ui.add_space(8.0);
+            if shared_ui::components::primary_button(ui, "Use as host").clicked() {
                 self.choose_host();
             }
         });
         ui.add_space(8.0);
 
-        ui.group(|ui| {
-            ui.heading("Just me");
+        shared_ui::components::card(ui, |ui| {
+            ui.label(
+                shared_ui::components::semibold("Just me")
+                    .size(shared_ui::tokens::TYPE.heading),
+            );
             ui.label(
                 "Use the app only on this computer. Nothing is shared and no network is needed.",
             );
-            if ui.button("Use standalone").clicked() {
+            ui.add_space(8.0);
+            if shared_ui::components::secondary_button(ui, "Use standalone").clicked() {
                 self.choose_standalone();
             }
         });
         ui.add_space(8.0);
 
-        ui.group(|ui| {
-            ui.heading("Connect to a host computer");
+        shared_ui::components::card(ui, |ui| {
+            ui.label(
+                shared_ui::components::semibold("Connect to a host computer")
+                    .size(shared_ui::tokens::TYPE.heading),
+            );
             ui.label("Another computer is the host. Find it below and pair once — after that this app reconnects by itself.");
             self.show_client_section(ui, false);
         });
@@ -66,8 +77,10 @@ impl NotesApp {
             "client (connected to a host)"
         };
         ui.label(format!("Currently: {role_label}"));
-        ui.horizontal(|ui| {
-            if self.is_standalone && ui.button("Share with other computers").clicked() {
+        ui.horizontal_wrapped(|ui| {
+            if self.is_standalone
+                && shared_ui::components::primary_button(ui, "Share with other computers").clicked()
+            {
                 match self.enter_host() {
                     Ok(()) => {
                         self.save_settings();
@@ -76,17 +89,20 @@ impl NotesApp {
                     Err(e) => self.status = e,
                 }
             }
-            if self.is_host && ui.button("Use standalone (stop sharing)").clicked() {
+            if self.is_host
+                && shared_ui::components::danger_button(ui, "Use standalone (stop sharing)")
+                    .clicked()
+            {
                 self.confirm_action = Some(ConfirmAction::Standalone);
             }
             if !self.is_host
                 && !self.is_standalone
                 && self.adapter.is_some()
-                && ui.button("Disconnect from host").clicked()
+                && shared_ui::components::secondary_button(ui, "Disconnect from host").clicked()
             {
                 self.disconnect_from_host();
             }
-            if ui.button("Choose a different setup…").clicked() {
+            if shared_ui::components::quiet_button(ui, "Choose a different setup…").clicked() {
                 if self.is_host {
                     self.confirm_action = Some(ConfirmAction::Picker);
                 } else {
