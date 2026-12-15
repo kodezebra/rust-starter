@@ -19,6 +19,8 @@ impl NotesApp {
             self.show_role_section(ui);
             #[cfg(windows)]
             self.show_windows_network_section(ui);
+            #[cfg(target_os = "linux")]
+            self.show_linux_network_section(ui);
             ui.add_space(12.0);
             if self.is_standalone {
                 ui.heading("Standalone");

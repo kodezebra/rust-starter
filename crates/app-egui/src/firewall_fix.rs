@@ -1,14 +1,14 @@
-//! Windows network-profile + firewall repair, one click.
+//! Network-profile + firewall repair, one click.
 //!
-//! Two silent blockers stop discovery on a fresh Windows install:
-//! the Wi-Fi network classified as Public (Private-scoped rules then
-//! don't apply) and no inbound firewall rule for this app. Windows
-//! requires explicit user consent for both, so this offers one
-//! button that asks for elevation once (UAC), applies both fixes in
-//! a single elevated script, and falls back to showing the exact
-//! commands to copy. Shape follows the proven stride `firewall`
-//! module: a worker thread owns the slow privileged step, the UI
-//! polls for the report.
+//! Silent blockers stop computers reaching each other: on Windows a
+//! Public-classified Wi-Fi network (Private-scoped rules then don't
+//! apply) or a missing inbound rule; on Linux a firewalld/ufw rule
+//! missing for the listen port. Both need explicit user consent to
+//! change, so this probes first (no elevation), then offers one
+//! button that asks once (UAC / pkexec password prompt), applies
+//! the scoped fix, and falls back to showing copyable commands.
+//! Shape follows the proven stride `firewall` module: a worker
+//! thread owns the slow privileged step, the UI polls for reports.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -25,6 +25,8 @@ pub struct NetProfile {
 pub struct Probe {
     pub profile: Option<NetProfile>,
     pub rules_ok: bool,
+    /// Linux backend that manages the rules ("firewalld" / "ufw").
+    pub backend: Option<String>,
 }
 
 pub enum ProbeOutcome {
@@ -42,9 +44,10 @@ impl NotesApp {
         }
         self.firewall_probe_started = true;
         self.firewall_busy = true;
+        let port = self.config.lan.port;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(ProbeOutcome::Probed(platform::probe()));
+            let _ = tx.send(ProbeOutcome::Probed(platform::probe(port)));
         });
         self.firewall_rx = Some(rx);
     }
@@ -158,85 +161,32 @@ pub fn parse_profile_line(line: &str) -> Option<NetProfile> {
     })
 }
 
-#[cfg(windows)]
-mod platform {
-    use super::{parse_profile_line, Probe};
-    use std::process::Command;
+/// True when a `firewall-cmd --list-ports` style listing contains
+/// the wanted `port/proto` token.
+pub fn port_listed(list_output: &str, wanted: &str) -> bool {
+    list_output.split_whitespace().any(|p| p == wanted)
+}
 
-    pub fn probe() -> Probe {
-        Probe {
-            profile: probe_profile(),
-            rules_ok: rule_enabled(super::RULE_NAME) && rule_enabled(super::DISCOVERY_RULE_NAME),
-        }
-    }
+/// True when `ufw status` output has an ALLOW line for `wanted`
+/// (e.g. `8787/tcp`).
+pub fn ufw_allows(status_output: &str, wanted: &str) -> bool {
+    status_output
+        .lines()
+        .any(|line| line.contains(wanted) && line.contains("ALLOW"))
+}
 
-    fn probe_profile() -> Option<super::NetProfile> {
-        let output = Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "Get-NetConnectionProfile | ForEach-Object { \"$($_.InterfaceAlias)|$($_.NetworkCategory)\" }",
-            ])
-            .output()
-            .ok()?;
-        if !output.status.success() {
-            return None;
-        }
-        let text = String::from_utf8_lossy(&output.stdout);
-        text.lines().next().and_then(parse_profile_line)
-    }
-
-    fn rule_enabled(name: &str) -> bool {
-        let Ok(output) = Command::new("netsh")
-            .args([
-                "advfirewall",
-                "firewall",
-                "show",
-                "rule",
-                &format!("name={name}"),
-            ])
-            .output()
-        else {
-            return false;
-        };
-        let text = String::from_utf8_lossy(&output.stdout);
-        output.status.success() && text.contains(name) && text.contains("Enabled: Yes")
-    }
-
-    pub fn fix(make_private_alias: Option<&str>, exe: &str, port: u16) -> Result<(), String> {
-        if exe.is_empty() {
-            return Err("Could not find this program's path.".to_string());
-        }
-        let script = super::build_elevated_script(make_private_alias, exe, port);
-        let output = Command::new("powershell")
-            .args(["-NoProfile", "-Command", &script])
-            .output()
-            .map_err(|e| format!("Could not ask for permission: {e}"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            Err(if message.is_empty() {
-                "Permission was dismissed or the fix failed.".to_string()
-            } else {
-                message
-            })
-        }
+/// Copyable terminal fallback for Linux, by detected backend.
+pub fn linux_fallback_command(backend: Option<&str>, port: u16) -> String {
+    match backend {
+        Some("ufw") => format!("sudo ufw allow {port}/tcp && sudo ufw allow 5353/udp"),
+        _ => format!(
+            "sudo firewall-cmd --permanent --add-port={port}/tcp --add-port=5353/udp \
+             && sudo firewall-cmd --reload"
+        ),
     }
 }
 
-#[cfg(not(windows))]
-mod platform {
-    use super::Probe;
-
-    pub fn probe() -> Probe {
-        Probe::default()
-    }
-
-    pub fn fix(_alias: Option<&str>, _exe: &str, _port: u16) -> Result<(), String> {
-        Err("Windows only.".to_string())
-    }
-}
+mod platform;
 
 #[cfg(test)]
 mod tests {
@@ -274,5 +224,27 @@ mod tests {
         assert_eq!(parsed.alias, "Wi-Fi");
         assert_eq!(parsed.category, "Public");
         assert!(parse_profile_line("garbage").is_none());
+    }
+
+    #[test]
+    fn port_and_ufw_matchers() {
+        let ports = "53/tcp 5353/udp 8787/tcp";
+        assert!(port_listed(ports, "8787/tcp"));
+        assert!(port_listed(ports, "5353/udp"));
+        assert!(!port_listed(ports, "9999/tcp"));
+        let ufw = "8787/tcp                   ALLOW       Anywhere\n5353/udp                   ALLOW       Anywhere";
+        assert!(ufw_allows(ufw, "8787/tcp"));
+        assert!(ufw_allows(ufw, "5353/udp"));
+        assert!(!ufw_allows(ufw, "9999/tcp"));
+    }
+
+    #[test]
+    fn linux_fallback_commands_by_backend() {
+        let fw = linux_fallback_command(Some("firewalld"), 8787);
+        assert!(fw.contains("--add-port=8787/tcp"), "{fw}");
+        assert!(fw.contains("--add-port=5353/udp"), "{fw}");
+        let uf = linux_fallback_command(Some("ufw"), 8787);
+        assert!(uf.contains("ufw allow 8787/tcp"), "{uf}");
+        assert!(uf.contains("ufw allow 5353/udp"), "{uf}");
     }
 }
