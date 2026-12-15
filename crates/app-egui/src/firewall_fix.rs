@@ -10,7 +10,9 @@
 //! Shape follows the proven stride `firewall` module: a worker
 //! thread owns the slow privileged step, the UI polls for reports.
 
-#![cfg_attr(not(windows), allow(dead_code))]
+// Platform-specific probes/helpers are each used on exactly one OS,
+// so the other OS's copy is legitimately unused there.
+#![allow(dead_code)]
 
 use crate::app::NotesApp;
 use std::sync::mpsc;
