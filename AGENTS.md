@@ -32,4 +32,4 @@
 - Discovery is not authorization: devices must pair (host-shown code) before API access.
 - Never log tokens, pairing codes, or Authorization headers.
 - Prefer proven crates over hand-rolled equivalents; add a dependency only when the stdlib/proven crate can't do it.
-- Windows renders with wgpu (D3D12/WARP — works with no vendor driver), Linux with Glow; eframe/egui stay pinned to the stride-proven 0.36.2 feature set. Startup failures must land in `app.log` + a dialog, never console-only. Never disable the firewall or self-elevate; installer may add Private-profile rules only.
+- Windows renders with wgpu (D3D12/WARP — works with no vendor driver), Linux with Glow; eframe/egui stay pinned to the stride-proven 0.36.2 feature set. Startup failures must land in `app.log` + a dialog, never console-only. Never disable the firewall or self-elevate; installer may add Private-profile rules only. Linux firewall fixes likewise go through `pkexec` (`firewall-cmd`/`ufw`), scoped to this app's ports only.

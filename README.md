@@ -4,7 +4,7 @@ A small launcher for LAN desktop products: one host PC owns the database,
 other PCs are thin clients over HTTP. Networking is solved once in a shared
 crate; each product is mostly business logic, database, and screens.
 
-Version `0.3.2` ships a **notes** example end-to-end (create, search, edit,
+Version `0.3.3` ships a **notes** example end-to-end (create, search, edit,
 delete) so every shared pattern is exercised. Clone this repo, strip the
 notes modules (checklist below), and build your product.
 
@@ -68,9 +68,14 @@ Standalone role: app-egui + app-core only, no server at all.
   networks only. On Windows, the picker and Network screens include a
   “Windows network” check: it detects a Public-classified network
   and/or missing firewall rules and offers a one-click fix (one UAC
-  prompt; falls back to showing the exact `netsh` commands). Apart
-  from that, check both PCs are on the same LAN; the host's Network
-  screen shows this computer's `IP:8787` address for manual pairing.
+  prompt; falls back to showing the exact `netsh` commands). Linux
+  gets the same treatment in the picker/Network screens: a plain-
+  language firewall check with a one-click fix via the system
+  password prompt (`pkexec` + `firewall-cmd`/`ufw`, scoped to this
+  app's ports only) and copyable commands if the prompt is declined.
+  Apart from that, check both PCs are on the same LAN; the host's
+  Network screen shows this computer's `IP:8787` address for manual
+  pairing.
 
 ## Crates
 

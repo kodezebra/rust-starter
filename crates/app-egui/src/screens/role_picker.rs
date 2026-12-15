@@ -49,6 +49,8 @@ impl NotesApp {
         });
         #[cfg(windows)]
         self.show_windows_network_section(ui);
+        #[cfg(target_os = "linux")]
+        self.show_linux_network_section(ui);
         });
     }
 
