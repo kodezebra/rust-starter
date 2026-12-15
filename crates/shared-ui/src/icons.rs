@@ -94,4 +94,5 @@ impl Icon {
     pub const PALETTE: Self = Self(egui_lucide::Lucide::Command);
     pub const SUN: Self = Self(egui_lucide::Lucide::Sun);
     pub const MOON: Self = Self(egui_lucide::Lucide::Moon);
+    pub const CONTRAST: Self = Self(egui_lucide::Lucide::Contrast);
 }

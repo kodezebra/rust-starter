@@ -19,6 +19,7 @@ impl NotesApp {
         match self.screen {
             Screen::Notes => "Notes",
             Screen::Network => "Network",
+            Screen::Settings => "Settings",
         }
     }
 
@@ -79,6 +80,16 @@ impl NotesApp {
                 {
                     self.screen = Screen::Network;
                 }
+                if shell::nav_item_icon(
+                    ui,
+                    self.screen == Screen::Settings,
+                    Icon::SETTINGS,
+                    "Settings",
+                )
+                .clicked()
+                {
+                    self.screen = Screen::Settings;
+                }
                 let spare = (ui.available_height() - 20.0).max(8.0);
                 ui.add_space(spare);
                 shared_ui::components::caption(ui, &self.device_name);
@@ -111,6 +122,7 @@ impl NotesApp {
             Screen::Notes if self.editor.is_some() => self.show_editor(ui),
             Screen::Notes => self.show_notes(ui),
             Screen::Network => self.show_network(ui),
+            Screen::Settings => self.show_settings(ui),
         });
     }
 }

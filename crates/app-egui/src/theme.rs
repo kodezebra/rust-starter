@@ -26,6 +26,54 @@ pub const LIGHT: Palette = Palette {
     warning: Rgb::hex(0xB5_4708),
 };
 
+/// Dark theme — warm charcoal canvas, pale peach-orange accent fill with
+/// dark ink (white on `#EA7B32` is only 2.85:1; black clears 7:1). The
+/// derived `accent_ink` lightens the orange until it clears AA as text.
+pub const DARK: Palette = Palette {
+    bg: Rgb::hex(0x17_1412),
+    surface: Rgb::hex(0x21_1D1B),
+    surface_alt: Rgb::hex(0x2E_2825),
+    text: Rgb::hex(0xF5_F0EA),
+    text_muted: Rgb::hex(0xA7_9E96),
+    accent: Rgb::hex(0xEA7B32),
+    accent_text: Rgb::hex(0x00_0000),
+    // surface.mix(accent, 0.18)
+    accent_soft: Rgb::hex(0x45_2E1F),
+    border: Rgb::hex(0x3A_332E),
+    border_strong: Rgb::hex(0x8A_7F76),
+    danger: Rgb::hex(0xF9_7066),
+    success: Rgb::hex(0x32_D583),
+    warning: Rgb::hex(0xFD_B022),
+};
+
+/// High-contrast dark palette (stride POS values, AA-tested there): black
+/// canvas, white text, yellow accent with black ink. A separate stored
+/// theme, not a flag on Dark.
+pub const CONTRAST: Palette = Palette {
+    bg: Rgb::hex(0x00_0000),
+    surface: Rgb::hex(0x0A_0A0A),
+    surface_alt: Rgb::hex(0x1A_1A1A),
+    text: Rgb::hex(0xFF_FFFF),
+    text_muted: Rgb::hex(0xD9_D9D9),
+    accent: Rgb::hex(0xFF_D400),
+    accent_text: Rgb::hex(0x00_0000),
+    accent_soft: Rgb::hex(0x3D_3300),
+    border: Rgb::hex(0x59_5959),
+    border_strong: Rgb::hex(0xB3_B3B3),
+    danger: Rgb::hex(0xFF_6B6B),
+    success: Rgb::hex(0x66_E0A3),
+    warning: Rgb::hex(0xFF_B000),
+};
+
+/// The palette (and egui dark-mode flag) for a theme choice.
+pub fn palette_for(theme: shared_ui::theme::Theme) -> (&'static Palette, bool) {
+    match theme {
+        shared_ui::theme::Theme::Light => (&LIGHT, false),
+        shared_ui::theme::Theme::Dark => (&DARK, true),
+        shared_ui::theme::Theme::Contrast => (&CONTRAST, true),
+    }
+}
+
 /// Chart series carry no state and are deliberately not the accent: the
 /// accent is the colour of things you can press, a chart line is a fact.
 pub const CHART_ORANGE: Rgb = Rgb::hex(0xEA7B32);
@@ -46,8 +94,6 @@ pub fn snap_zoom(value: f32) -> f32 {
 }
 
 /// One step up/down the ladder from `current`, clamped at the ends.
-/// Used by the zoom control landing with the settings UI; tested now.
-#[allow(dead_code)]
 pub fn step_zoom(current: f32, up: bool) -> f32 {
     let nearest = ZOOM_STEPS
         .iter()
@@ -63,11 +109,12 @@ pub fn step_zoom(current: f32, up: bool) -> f32 {
     ZOOM_STEPS[next]
 }
 
-/// Install the product palette (light) and apply the desktop zoom.
-/// Re-called after any future appearance change, because a palette install
-/// resets fonts/visuals — zoom is re-applied here for the same reason.
-pub fn apply(ctx: &egui::Context, zoom: f32) {
-    shared_ui::theme::install(ctx, &LIGHT, false);
+/// Install the product palette for `theme` and apply the desktop zoom.
+/// Re-called on every appearance change, because a palette install resets
+/// fonts/visuals — zoom is re-applied here for the same reason.
+pub fn apply(ctx: &egui::Context, zoom: f32, theme: shared_ui::theme::Theme) {
+    let (palette, dark) = palette_for(theme);
+    shared_ui::theme::install(ctx, palette, dark);
     ctx.set_zoom_factor(snap_zoom(zoom));
 }
 
@@ -78,6 +125,17 @@ mod tests {
     #[test]
     fn light_palette_is_readable() {
         LIGHT.assert_roles_readable("light");
+    }
+
+    #[test]
+    fn dark_and_contrast_palettes_are_readable() {
+        DARK.assert_roles_readable("dark");
+        CONTRAST.assert_roles_readable("contrast");
+    }
+
+    #[test]
+    fn dark_accent_soft_matches_the_derived_wash() {
+        assert_eq!(DARK.surface.mix(DARK.accent, 0.18), DARK.accent_soft);
     }
 
     #[test]

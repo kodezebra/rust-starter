@@ -34,7 +34,7 @@ fi
 # All screens use the shared button/input vocabulary (clinic/POS tiers),
 # never bare egui buttons/TextEdits. The showcase screen is a delegate
 # with no widgets of its own.
-for migrated in app_shell.rs host_banner.rs linux_network.rs network_screen.rs note_editor.rs notes_screen.rs role_picker.rs windows_network.rs; do
+for migrated in app_shell.rs host_banner.rs linux_network.rs network_screen.rs note_editor.rs notes_screen.rs role_picker.rs settings_screen.rs windows_network.rs; do
     if grep -REn 'ui\.(button|small_button)[(]|add_enabled|Button::new|TextEdit::(singleline|multiline)[(]' "$src/screens/$migrated"; then
         fail "bare button/TextEdit in migrated screen $migrated (use shared-ui components)"
     fi
