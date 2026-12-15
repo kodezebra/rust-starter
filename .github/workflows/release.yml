@@ -53,7 +53,7 @@ jobs:
           }
 
       - name: Package (Linux)
-        id: package
+        id: package-linux
         if: runner.os == 'Linux'
         run: |
           mkdir -p dist
@@ -65,7 +65,7 @@ jobs:
           echo "file=$FILE" >> "$GITHUB_OUTPUT"
 
       - name: Package (Windows)
-        id: package
+        id: package-windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -77,9 +77,17 @@ jobs:
           "file=$file" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ steps.package.outputs.file }}
+          path: ${{ steps.package-linux.outputs.file }}
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ steps.package-windows.outputs.file }}
           if-no-files-found: error
 
   release:
